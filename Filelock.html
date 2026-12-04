@@ -81,11 +81,12 @@
     <p class="note" id="js-note">File Lock has to be opened in a web browser. Open this link in Safari or Chrome.</p>
     <section id="page-home">
       <h1>File Lock.</h1>
-      <p class="lede">Send a private link. The password goes separately.</p>
+      <p class="lede">Send and receive files securely.</p>
       <p class="hint" id="host-hint" hidden>Open this page from your Pages address before you send. A link only works from there.</p>
+      <p class="ask" style="font-size:1.15rem;font-weight:650;margin:1.6rem 0 .8rem">What would you like to do?</p>
       <div class="stack">
-        <button class="solid" id="go-send" type="button">Send File</button>
-        <button class="ghost" id="go-receive" type="button">Receive File</button>
+        <button class="solid" id="go-send" type="button">Sending a file</button>
+        <button class="ghost" id="go-receive" type="button">Opening a file</button>
       </div>
     </section>
     <section id="page-drop" hidden>
@@ -107,7 +108,7 @@
           <button class="eye" id="eye" type="button" aria-label="Show password">Show</button>
         </div>
       </form>
-      <p class="hint">Press Enter.</p>
+      
       <p class="status err" id="pw-error" role="alert"></p>
       <footer><button class="texty home" type="button">Home</button></footer>
     </section>
@@ -129,13 +130,13 @@
     </section>
     <section id="page-open" hidden>
       <h1>Unlock.</h1>
-      <p class="lede" id="open-hint">Open the link you were sent.</p>
+      <p class="lede" id="open-hint">Use the one time password you were given to unlock the file.</p>
       <form id="open-form">
         <div class="pw">
           <input id="open-password" type="password" autocomplete="off" spellcheck="false" placeholder="Password" aria-label="Password" enterkeyhint="go">
           <button class="eye" id="open-eye" type="button" aria-label="Show password">Show</button>
         </div>
-        <p class="hint">Press Enter.</p>
+        
         <button class="send" id="open-go" type="submit">Unlock</button>
       </form>
       <p class="status err" id="open-error" role="alert"></p>
@@ -849,7 +850,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
         var payload = JSON.stringify("FILELOCK:1:" + bytesToB64(encBytes));
         var notice = "This locked file has to be opened in a web browser. Save or download it, then open it in Safari or Chrome. On iPhone, tap Share, choose Save to Files, then open it in Safari. If you were sent a link, open that instead.";
         var script = "var PAYLOAD=" + payload + ";\n" + fileLockPure.toString() + "\n" + lockedOpen.toString() + "\n" + lockedBoot.toString() + "\nlockedBoot();\n";
-        return "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"color-scheme\" content=\"dark\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:\"><title>File Lock</title><style>:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#000;color:#fff}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif}main{max-width:28rem;margin:0 auto;padding:max(1.75rem,env(safe-area-inset-top)) 1.35rem max(2rem,env(safe-area-inset-bottom));min-height:100vh}.top{display:flex;align-items:center;gap:.15rem;min-height:3rem;margin-left:-.55rem}.brand{font-weight:700}.back{width:3rem;height:3rem;padding:0;display:grid;place-items:center;background:transparent;color:#fff;border:0}.back svg{width:1.7rem;height:1.7rem}.back:disabled{opacity:.28}h1{font-size:clamp(2.6rem,12vw,4.2rem);line-height:.95;letter-spacing:-.055em;margin:1.2rem 0 .8rem}.lede,.hint{color:#8a8f98}.lede{font-size:1.05rem;line-height:1.45;margin:0 0 1.4rem}.note{background:#141414;border:1px solid #2a2a2a;border-radius:1rem;padding:.9rem 1rem;margin:0 0 1.2rem;line-height:1.45}.pw{position:relative}input{width:100%;min-height:3.5rem;border:1px solid #2a2a2a;background:#111;color:#fff;border-radius:1rem;font:1.05rem/1.4 inherit;padding:.85rem 3.2rem .85rem 1rem}.eye{position:absolute;right:.35rem;top:50%;transform:translateY(-50%);background:none;border:0;color:#8a8f98;min-height:2.6rem;padding:0 .7rem}.send{width:100%;min-height:3.4rem;border:0;border-radius:999px;background:#fff;color:#000;font:650 1.05rem/1 inherit;margin-top:.9rem}.hint{font-size:.92rem;margin:.7rem 0 0}.err{color:#ff8d8d;min-height:1.3rem}[hidden]{display:none !important}</style></head><body><main><div class=\"top\"><button class=\"back\" id=\"back-btn\" type=\"button\" aria-label=\"Back\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M15.5 4.5 8 12l7.5 7.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path></svg></button><div class=\"brand\">File Lock</div></div><noscript><p class=\"note\">" + notice + "</p><style>#js-note{display:none !important}</style></noscript><p class=\"note\" id=\"js-note\">" + notice + "</p><h1>Unlock.</h1><p class=\"lede\">Enter the password.</p><form id=\"f\"><div class=\"pw\"><input id=\"pw\" type=\"password\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"Password\" aria-label=\"Password\" enterkeyhint=\"go\"><button class=\"eye\" id=\"eye\" type=\"button\">Show</button></div><p class=\"hint\">Press Enter.</p><button class=\"send\" type=\"submit\">Unlock</button></form><p class=\"err\" id=\"err\" role=\"alert\"></p></main><script>" + script + "<\/script></body></html>";
+        return "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"color-scheme\" content=\"dark\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:\"><title>File Lock</title><style>:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#000;color:#fff}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif}main{max-width:28rem;margin:0 auto;padding:max(1.75rem,env(safe-area-inset-top)) 1.35rem max(2rem,env(safe-area-inset-bottom));min-height:100vh}.top{display:flex;align-items:center;gap:.15rem;min-height:3rem;margin-left:-.55rem}.brand{font-weight:700}.back{width:3rem;height:3rem;padding:0;display:grid;place-items:center;background:transparent;color:#fff;border:0}.back svg{width:1.7rem;height:1.7rem}.back:disabled{opacity:.28}h1{font-size:clamp(2.6rem,12vw,4.2rem);line-height:.95;letter-spacing:-.055em;margin:1.2rem 0 .8rem}.lede,.hint{color:#8a8f98}.lede{font-size:1.05rem;line-height:1.45;margin:0 0 1.4rem}.note{background:#141414;border:1px solid #2a2a2a;border-radius:1rem;padding:.9rem 1rem;margin:0 0 1.2rem;line-height:1.45}.pw{position:relative}input{width:100%;min-height:3.5rem;border:1px solid #2a2a2a;background:#111;color:#fff;border-radius:1rem;font:1.05rem/1.4 inherit;padding:.85rem 3.2rem .85rem 1rem}.eye{position:absolute;right:.35rem;top:50%;transform:translateY(-50%);background:none;border:0;color:#8a8f98;min-height:2.6rem;padding:0 .7rem}.send{width:100%;min-height:3.4rem;border:0;border-radius:999px;background:#fff;color:#000;font:650 1.05rem/1 inherit;margin-top:.9rem}.hint{font-size:.92rem;margin:.7rem 0 0}.err{color:#ff8d8d;min-height:1.3rem}[hidden]{display:none !important}</style></head><body><main><div class=\"top\"><button class=\"back\" id=\"back-btn\" type=\"button\" aria-label=\"Back\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M15.5 4.5 8 12l7.5 7.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path></svg></button><div class=\"brand\">File Lock</div></div><noscript><p class=\"note\">" + notice + "</p><style>#js-note{display:none !important}</style></noscript><p class=\"note\" id=\"js-note\">" + notice + "</p><h1>Unlock.</h1><p class=\"lede\">Use the one time password you were given to unlock the file.</p><form id=\"f\"><div class=\"pw\"><input id=\"pw\" type=\"password\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"Password\" aria-label=\"Password\" enterkeyhint=\"go\"><button class=\"eye\" id=\"eye\" type=\"button\">Show</button></div><button class=\"send\" type=\"submit\">Unlock</button></form><p class=\"err\" id=\"err\" role=\"alert\"></p></main><script>" + script + "<\/script></body></html>";
       }
       function canShareFile(nav, file) {
         try {
@@ -995,12 +996,12 @@ async function deriveRaw(password, salt, iterations, usePure) {
         var hint = document.getElementById("open-hint");
         if (hash.indexOf("FILELOCK:1:") === 0 || hash.indexOf("SEALEDROP:1:") === 0) {
           try { received = fromCopyBlock(hash); } catch (error) { received = null; }
-          if (hint) hint.textContent = received ? "Enter the password." : "Open the link you were sent.";
+          if (hint) hint.textContent = "Use the one time password you were given to unlock the file.";
           show("/open");
           return;
         }
         if (pathOf() !== "/open") received = null;
-        if (hint && pathOf() === "/open") hint.textContent = "Open the link you were sent.";
+        if (hint && pathOf() === "/open") hint.textContent = "Use the one time password you were given to unlock the file.";
         var path = pathOf();
         if ((path === "/password" && !chosen) || (path === "/send" && !packed)) {
           if (location.hash !== "#/") location.replace("#/");
