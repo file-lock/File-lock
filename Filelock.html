@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; connect-src https://filelock.compasspest.workers.dev">
   <title>File Lock</title>
   <style>
     :root { color-scheme: dark; --bg: #000; --ink: #fff; --muted: #8a8f98; --line: #2a2a2a; --fill: #111; }
@@ -56,6 +56,7 @@
     }
     button { font: 650 1.05rem/1 inherit; letter-spacing: -0.03em; border-radius: 999px; min-height: 3.4rem; border: 1px solid transparent; cursor: pointer; }
     .send, .solid { width: 100%; background: #fff; color: #000; }
+    .solid:disabled, .send:disabled { opacity: 0.35; cursor: default; }
     .stack { display: grid; gap: 0.7rem; }
     .ghost { width: 100%; background: transparent; color: #fff; border-color: var(--line); }
     .texty { background: none; border: 0; color: var(--muted); min-height: 0; padding: 0.4rem 0; font-size: 0.95rem; font-weight: 550; }
@@ -94,7 +95,7 @@
       <p class="lede">It stays on this device. The password comes next.</p>
       <label class="drop" id="drop">
         <input id="file" type="file">
-        <span id="file-label"><strong>Drop or choose a file</strong><span>Up to 100 MB</span></span>
+        <span id="file-label"><strong>Drop or choose a file</strong><span>Up to 25 MB</span></span>
       </label>
       <p class="status err" id="drop-error" role="alert"></p>
       <footer><button class="texty home" type="button">Home</button></footer>
@@ -107,8 +108,9 @@
           <input id="password" type="password" autocomplete="off" spellcheck="false" placeholder="Password" aria-label="Password" enterkeyhint="go">
           <button class="eye" id="eye" type="button" aria-label="Show password">Show</button>
         </div>
+        <button class="solid" id="pw-go" type="submit" disabled style="margin-top:1rem">Continue</button>
       </form>
-      
+      <p class="status" id="pw-status" role="status"></p>
       <p class="status err" id="pw-error" role="alert"></p>
       <footer><button class="texty home" type="button">Home</button></footer>
     </section>
@@ -148,7 +150,9 @@
     (function () {
       var ITERATIONS = 600000;
       var CHUNK = 1024 * 1024;
-      var MAX = 100 * 1024 * 1024;
+      var MAX = 25000000;
+      var STORE = "https://filelock.compasspest.workers.dev/store";
+      var BLOB_ID = /^[A-Za-z0-9_-]{22}$/;
       var COPY_MAX_CHARS = 2000000;
       var GENERATED = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8,64}$/;
       var textEncoder = new TextEncoder();
@@ -583,6 +587,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
         try { salt = b64ToBytes(header.kdf.salt); } catch (error) { fail("format"); }
         if (salt.length !== 16) fail("format");
         var usePure = !!(options && options.forcePure) || !subtleOk();
+        if (!Number.isInteger(header.kdf.iterations) || header.kdf.iterations < 1 || header.kdf.iterations > 5000000) fail("format");
         var key = await deriveRaw(normalized, salt, header.kdf.iterations, usePure);
         var meta = await aesDecrypt(key, b64ToBytes(header.meta.iv), b64ToBytes(header.meta.ct), META_AAD, usePure);
         var parsed;
@@ -647,6 +652,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
         return safeDownloadName(name).replace(/\.locked\.html$/i, "") + ".locked.html";
       }
       function shareLinkFor(encBytes, page) {
+        if (Math.ceil(encBytes.length / 3) * 4 + String(page || "file-lock.html").length > LINK_MAX) return null;
         var block = "FILELOCK:1:" + bytesToB64(encBytes);
         var link = String(page || "file-lock.html").split("#")[0] + "#" + block;
         if (link.length > LINK_MAX) return null;
@@ -875,8 +881,52 @@ async function deriveRaw(password, salt, iterations, usePure) {
         return dx >= 72 && Math.abs(dx) > Math.abs(dy);
       }
 
+      function storeLink(page, id) { return String(page).split("#")[0] + "#k=" + id; }
+      function linkId(hash) {
+        var m = /^#?k=([A-Za-z0-9_-]{22})$/.exec(String(hash || ""));
+        return m ? m[1] : null;
+      }
+      function uploadBlob(bytes, onProgress) {
+        return new Promise(function (resolve, reject) {
+          var xhr = new XMLHttpRequest();
+          xhr.open("POST", STORE + "/");
+          xhr.responseType = "text";
+          xhr.timeout = 10 * 60 * 1000;
+          xhr.upload.onprogress = function (event) { if (onProgress && event.lengthComputable) onProgress(event.loaded / event.total); };
+          xhr.onerror = xhr.ontimeout = function () { reject(new Error("network")); };
+          xhr.onload = function () {
+            try {
+              var data = JSON.parse(xhr.responseText);
+              if (xhr.status === 201 && data && BLOB_ID.test(data.id)) { resolve(data.id); return; }
+            } catch (error) { /* fall through */ }
+            reject(new Error("upload"));
+          };
+          xhr.send(bytes);
+        });
+      }
+      function downloadBlob(id, onProgress) {
+        return new Promise(function (resolve, reject) {
+          var xhr = new XMLHttpRequest();
+          xhr.open("GET", STORE + "/" + id);
+          xhr.responseType = "arraybuffer";
+          xhr.timeout = 10 * 60 * 1000;
+          xhr.onprogress = function (event) { if (onProgress && event.lengthComputable) onProgress(event.loaded / event.total); };
+          xhr.onerror = xhr.ontimeout = function () { var e = new Error("network"); e.code = "network"; reject(e); };
+          xhr.onload = function () {
+            if (xhr.status === 200) { resolve(new Uint8Array(xhr.response)); return; }
+            var e = new Error(xhr.status === 404 ? "expired" : "network");
+            e.code = e.message;
+            reject(e);
+          };
+          xhr.send();
+        });
+      }
+
       var root = typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : this);
       root.Sealedrop = {
+        STORE: STORE,
+        storeLink: storeLink,
+        linkId: linkId,
         ITERATIONS: ITERATIONS,
         COPY_MAX_CHARS: COPY_MAX_CHARS,
         normalizePassword: normalizePassword,
@@ -911,11 +961,18 @@ async function deriveRaw(password, salt, iterations, usePure) {
       var packed = null;
       var encName = "";
       var block = null;
+      var remoteLink = null;
+      var remote = null;
       var openFile = null;
       var password = document.getElementById("password");
       var status = document.getElementById("action-status");
       var pages = ["page-home", "page-drop", "page-password", "page-send", "page-open"];
 
+      function currentPlan() {
+        if (remoteLink) return { kind: "link", link: remoteLink };
+        return sharePlan(packed, pageAddress());
+      }
+      function pct(fraction) { return Math.min(100, Math.max(0, Math.round(fraction * 100))) + "%"; }
       function encFile() {
         return new File([buildLockedHtml(packed)], encName, { type: "text/html" });
       }
@@ -976,7 +1033,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
       }
       function pathOf() {
         var hash = (location.hash || "").replace(/^#/, "");
-        if (hash.indexOf("FILELOCK:1:") === 0 || hash.indexOf("SEALEDROP:1:") === 0) return "/open";
+        if (hash.indexOf("FILELOCK:1:") === 0 || hash.indexOf("SEALEDROP:1:") === 0 || linkId(hash)) return "/open";
         if (hash === "" || hash === "/" || hash === "/home") return "/";
         if (hash === "/drop" || hash === "/password" || hash === "/send" || hash === "/open") return hash;
         return "/";
@@ -994,6 +1051,15 @@ async function deriveRaw(password, salt, iterations, usePure) {
       function render() {
         var hash = (location.hash || "").replace(/^#/, "");
         var hint = document.getElementById("open-hint");
+        var rid = linkId(hash);
+        if (rid) {
+          received = null;
+          if (hint) hint.textContent = "Use the one time password you were given to unlock the file.";
+          show("/open");
+          loadRemote(rid, false);
+          return;
+        }
+        remote = null;
         if (hash.indexOf("FILELOCK:1:") === 0 || hash.indexOf("SEALEDROP:1:") === 0) {
           try { received = fromCopyBlock(hash); } catch (error) { received = null; }
           if (hint) hint.textContent = "Use the one time password you were given to unlock the file.";
@@ -1030,13 +1096,15 @@ async function deriveRaw(password, salt, iterations, usePure) {
       function takeFile(file) {
         var dropError = document.getElementById("drop-error");
         if (!file) return;
-        if (file.size > MAX) { dropError.textContent = "That file is over 100 MB."; return; }
+        if (file.size > MAX) { dropError.textContent = "That file is over 25 MB."; return; }
         chosen = file;
         packed = null;
         block = null;
+        remoteLink = null;
         dropError.textContent = "";
         document.getElementById("file-name").textContent = file.name;
         password.value = "";
+        syncContinue();
         go("/password");
       }
 
@@ -1058,43 +1126,110 @@ async function deriveRaw(password, salt, iterations, usePure) {
         password.type = showPw ? "text" : "password";
         document.getElementById("eye").textContent = showPw ? "Hide" : "Show";
       });
+      var pwGo = document.getElementById("pw-go");
+      function syncContinue() { pwGo.disabled = password.disabled || password.value.length === 0; }
+      password.addEventListener("input", syncContinue);
+      password.addEventListener("change", syncContinue);
       document.getElementById("pw-form").addEventListener("submit", async function (event) {
         event.preventDefault();
         var pwError = document.getElementById("pw-error");
+        var pwStatus = document.getElementById("pw-status");
         pwError.textContent = "";
+        pwStatus.textContent = "";
         if (!chosen) { go("/drop"); return; }
         if (!passwordOk(password.value)) { pwError.textContent = "Use at least 8 characters."; return; }
         password.disabled = true;
+        pwGo.disabled = true;
+        remoteLink = null;
         try {
+          pwStatus.textContent = "Locking…";
           var plain = new Uint8Array(await chosen.arrayBuffer());
           packed = await sealToEnc(plain, chosen.name, chosen.type, password.value);
           var page = pageAddress();
           var plan = sharePlan(packed, page);
           encName = lockedFileName(chosen.name);
+          if (plan.kind !== "link" && isHostedAddress(page)) {
+            pwStatus.textContent = "Sending… 0%";
+            var id;
+            try {
+              id = await uploadBlob(packed, function (f) { pwStatus.textContent = "Sending… " + pct(f); });
+            } catch (uploadError) {
+              packed = null;
+              pwStatus.textContent = "";
+              pwError.textContent = "The file could not be sent. Check your connection and try again.";
+              return;
+            }
+            remoteLink = storeLink(page, id);
+            plan = { kind: "link", link: remoteLink };
+          }
           block = plan.link;
           var note = document.getElementById("copy-note");
           if (plan.kind === "link") {
             document.getElementById("send-name").textContent = "Link ready.";
-            note.hidden = true;
+            note.hidden = !remoteLink;
+            note.textContent = "The link works for 7 days.";
           } else {
             document.getElementById("send-name").textContent = encName;
             note.hidden = false;
-            note.textContent = isHostedAddress(page)
-              ? "This file is too big for a link. It has to be opened in a web browser."
-              : "Open File Lock from your Pages address to send a link. This file has to be opened in a web browser.";
+            note.textContent = "Open File Lock from your Pages address to send a link. This file has to be opened in a web browser.";
           }
+          pwStatus.textContent = "";
           document.getElementById("fallback-note").hidden = true;
           document.getElementById("mail-fallback").hidden = true;
           document.getElementById("sms-fallback").hidden = true;
           status.textContent = "";
           go("/send");
         } catch (error) {
+          pwStatus.textContent = "";
           pwError.textContent = "This device could not lock the file.";
         } finally {
           password.disabled = false;
+          syncContinue();
         }
       });
 
+      // Fetch the stored ciphertext for a #k=<id> link. Returns true once it is loaded.
+      async function loadRemote(id, userTap) {
+        var openError = document.getElementById("open-error");
+        var openOk = document.getElementById("open-ok");
+        var button = document.getElementById("open-go");
+        if (remote && remote.id === id) {
+          if (remote.expired) { openError.textContent = "This file has expired."; button.disabled = true; return false; }
+          if (remote.loading) return remote.loading;
+          if (received) return true;
+        } else {
+          remote = { id: id, loading: null, expired: false };
+          button.disabled = false;
+          openError.textContent = "";
+          openOk.textContent = "";
+        }
+        var state = remote;
+        openError.textContent = "";
+        openOk.textContent = "Opening… 0%";
+        state.loading = (async function () {
+          try {
+            var bytes = await downloadBlob(id, function (f) { if (remote === state) openOk.textContent = "Opening… " + pct(f); });
+            if (remote !== state) return false;
+            received = bytes;
+            openOk.textContent = "";
+            return true;
+          } catch (error) {
+            if (remote !== state) return false;
+            openOk.textContent = "";
+            if (error && error.code === "expired") {
+              state.expired = true;
+              button.disabled = true;
+              openError.textContent = "This file has expired.";
+            } else {
+              openError.textContent = "The file could not be opened. Check your connection and try again.";
+            }
+            return false;
+          } finally {
+            state.loading = null;
+          }
+        })();
+        return state.loading;
+      }
       function revealDrafts(message) {
         var mail = document.getElementById("mail-fallback");
         var sms = document.getElementById("sms-fallback");
@@ -1129,8 +1264,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
         return "fallback";
       }
       async function shareSend() {
-        var page = pageAddress();
-        var plan = sharePlan(packed, page);
+        var plan = currentPlan();
         if (plan.kind === "link") {
           var message = "Sent you a secure file. I'll send the password separately.\n" + plan.link;
           var outcome = await shareLink(plan.link);
@@ -1163,7 +1297,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
         status.textContent = "The locked file was downloaded. Attach it and tell them to open it in Safari or Chrome.";
       }
       async function copyPayload(button) {
-        var plan = sharePlan(packed, pageAddress());
+        var plan = currentPlan();
         var text = plan.kind === "link" ? plan.link : password.value;
         var ok = await copyText(text);
         if (ok) {
@@ -1201,9 +1335,14 @@ async function deriveRaw(password, salt, iterations, usePure) {
         openOk.textContent = "";
         var pw = document.getElementById("open-password").value;
         if (!passwordOk(pw)) { openError.textContent = "Use at least 8 characters."; return; }
-        if (!received) { openError.textContent = "Open the link you were sent."; return; }
         var button = document.getElementById("open-go");
         button.disabled = true;
+        if (!received && remote) {
+          button.textContent = "Opening…";
+          var got = await loadRemote(remote.id, true);
+          if (!got) { button.disabled = false; button.textContent = "Unlock"; return; }
+        }
+        if (!received) { button.disabled = false; button.textContent = "Unlock"; openError.textContent = "Open the link you were sent."; return; }
         button.textContent = "Checking…";
         try {
           var opened = await openEncFile(received, pw);
@@ -1212,7 +1351,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
         } catch (error) {
           openError.textContent = "That password does not match. Try again.";
         } finally {
-          button.disabled = false;
+          button.disabled = !!(remote && remote.expired);
           button.textContent = "Unlock";
         }
       });
