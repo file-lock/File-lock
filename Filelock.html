@@ -1,0 +1,1251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:">
+  <title>File Lock</title>
+  <style>
+    :root { color-scheme: dark; --bg: #000; --ink: #fff; --muted: #8a8f98; --line: #2a2a2a; --fill: #111; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    main {
+      max-width: 28rem;
+      margin: 0 auto;
+      padding: max(1.75rem, env(safe-area-inset-top)) 1.35rem max(2rem, env(safe-area-inset-bottom));
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .top { display: flex; align-items: center; gap: 0.15rem; min-height: 3rem; margin-left: -0.55rem; }
+    .brand { font-size: 0.95rem; font-weight: 700; letter-spacing: -0.03em; }
+    .back {
+      width: 3rem; height: 3rem; min-height: 3rem; padding: 0;
+      display: grid; place-items: center;
+      background: transparent; color: #fff; border: 0; border-radius: 999px;
+    }
+    .back svg { width: 1.7rem; height: 1.7rem; }
+    .back:disabled { opacity: 0.28; cursor: default; }
+    h1 { font-size: clamp(2.6rem, 12vw, 4.2rem); line-height: 0.95; letter-spacing: -0.055em; font-weight: 700; margin: 1.6rem 0 0.8rem; }
+    .lede { color: var(--muted); font-size: 1.05rem; line-height: 1.45; margin: 0 0 2rem; max-width: 22rem; }
+    .step { margin: 0 0 1.35rem; }
+    .drop, textarea, input[type="text"], input[type="password"] {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: var(--fill);
+      color: var(--ink);
+      border-radius: 1rem;
+      font: 1.05rem/1.4 inherit;
+    }
+    .drop { min-height: 7.5rem; display: flex; align-items: center; justify-content: center; text-align: center; padding: 1.2rem; cursor: pointer; }
+    .drop strong { display: block; font-weight: 650; letter-spacing: -0.03em; }
+    .drop span { display: block; color: var(--muted); margin-top: 0.35rem; font-size: 0.92rem; }
+    input[type="file"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .pw { position: relative; }
+    input[type="text"], input[type="password"] { min-height: 3.5rem; padding: 0.85rem 3.2rem 0.85rem 1rem; font-size: 1.05rem; }
+    textarea { min-height: 7rem; padding: 0.9rem 1rem; resize: vertical; }
+    .eye {
+      position: absolute; right: 0.35rem; top: 50%; transform: translateY(-50%);
+      background: none; border: 0; color: var(--muted); min-height: 2.6rem; padding: 0 0.7rem; border-radius: 999px;
+    }
+    button { font: 650 1.05rem/1 inherit; letter-spacing: -0.03em; border-radius: 999px; min-height: 3.4rem; border: 1px solid transparent; cursor: pointer; }
+    .send, .solid { width: 100%; background: #fff; color: #000; }
+    .stack { display: grid; gap: 0.7rem; }
+    .ghost { width: 100%; background: transparent; color: #fff; border-color: var(--line); }
+    .texty { background: none; border: 0; color: var(--muted); min-height: 0; padding: 0.4rem 0; font-size: 0.95rem; font-weight: 550; }
+    .hint { color: var(--muted); font-size: 0.92rem; line-height: 1.4; margin: 0.2rem 0 0; }
+    .status { color: var(--muted); min-height: 1.3rem; margin: 0.8rem 0; }
+    .err { color: #ff8d8d; }
+    .note { background: #141414; border: 1px solid var(--line); color: #fff; border-radius: 1rem; padding: 0.9rem 1rem; margin: 0 0 1.2rem; line-height: 1.45; font-size: 0.98rem; }
+    footer { margin-top: auto; padding-top: 2.5rem; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="top">
+      <button class="back" id="back-btn" type="button" aria-label="Back">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M15.5 4.5 8 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+        </svg>
+      </button>
+      <div class="brand">File Lock</div>
+    </div>
+    <noscript><p class="note">File Lock has to be opened in a web browser. Open this link in Safari or Chrome.</p><style>#js-note{display:none !important}</style></noscript>
+    <p class="note" id="js-note">File Lock has to be opened in a web browser. Open this link in Safari or Chrome.</p>
+    <section id="page-home">
+      <h1>File Lock.</h1>
+      <p class="lede">Send a private link. The password goes separately.</p>
+      <p class="hint" id="host-hint" hidden>Open this page from your Pages address before you send. A link only works from there.</p>
+      <div class="stack">
+        <button class="solid" id="go-send" type="button">Send File</button>
+        <button class="ghost" id="go-receive" type="button">Receive File</button>
+      </div>
+    </section>
+    <section id="page-drop" hidden>
+      <h1>Drop a file.</h1>
+      <p class="lede">It stays on this device. The password comes next.</p>
+      <label class="drop" id="drop">
+        <input id="file" type="file">
+        <span id="file-label"><strong>Drop or choose a file</strong><span>Up to 100 MB</span></span>
+      </label>
+      <p class="status err" id="drop-error" role="alert"></p>
+      <footer><button class="texty home" type="button">Home</button></footer>
+    </section>
+    <section id="page-password" hidden>
+      <h1>Password.</h1>
+      <p class="lede" id="file-name"></p>
+      <form id="pw-form">
+        <div class="pw">
+          <input id="password" type="password" autocomplete="off" spellcheck="false" placeholder="Password" aria-label="Password" enterkeyhint="go">
+          <button class="eye" id="eye" type="button" aria-label="Show password">Show</button>
+        </div>
+      </form>
+      <p class="hint">Press Enter.</p>
+      <p class="status err" id="pw-error" role="alert"></p>
+      <footer><button class="texty home" type="button">Home</button></footer>
+    </section>
+    <section id="page-send" hidden>
+      <h1>Send it.</h1>
+      <p class="lede" id="send-name"></p>
+      <div class="stack" id="send-actions">
+        <button class="solid" id="share" type="button">Send</button>
+        <button class="ghost" id="copy-file" type="button">Copy</button>
+        <p class="hint" id="copy-note" hidden>This file is too big for a link. It has to be opened in a web browser.</p>
+        <p class="hint">Send the password by another channel.</p>
+        <button class="texty" id="copy-pw" type="button">Copy password</button>
+        <p class="hint" id="fallback-note" hidden>The link is copied. Use a mail or text draft if the share sheet did not open.</p>
+        <a class="texty" id="mail-fallback" hidden>Mail draft</a>
+        <a class="texty" id="sms-fallback" hidden>Text draft</a>
+      </div>
+      <p class="status" id="action-status" role="status"></p>
+      <footer><button class="texty home" type="button">Home</button></footer>
+    </section>
+    <section id="page-open" hidden>
+      <h1>Unlock.</h1>
+      <p class="lede" id="open-hint">Open the link you were sent.</p>
+      <form id="open-form">
+        <div class="pw">
+          <input id="open-password" type="password" autocomplete="off" spellcheck="false" placeholder="Password" aria-label="Password" enterkeyhint="go">
+          <button class="eye" id="open-eye" type="button" aria-label="Show password">Show</button>
+        </div>
+        <p class="hint">Press Enter.</p>
+        <button class="send" id="open-go" type="submit">Unlock</button>
+      </form>
+      <p class="status err" id="open-error" role="alert"></p>
+      <p class="status" id="open-ok" role="status"></p>
+      <footer><button class="texty home" type="button">Home</button></footer>
+    </section>
+  </main>
+  <script>
+    (function () {
+      var ITERATIONS = 600000;
+      var CHUNK = 1024 * 1024;
+      var MAX = 100 * 1024 * 1024;
+      var COPY_MAX_CHARS = 2000000;
+      var GENERATED = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8,64}$/;
+      var textEncoder = new TextEncoder();
+      var META_AAD = textEncoder.encode("sealedrop/v1/meta");
+      var MAGIC = textEncoder.encode("SDENC1\0");
+
+      function fail(code) {
+        var error = new Error(code);
+        error.code = code;
+        throw error;
+      }
+      function randomBytes(length) {
+        var bytes = new Uint8Array(length);
+        crypto.getRandomValues(bytes);
+        return bytes;
+      }
+      function toArrayBuffer(bytes) {
+        var copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        return copy.buffer;
+      }
+      function bytesToB64(bytes) {
+        var binary = "";
+        var chunk = 0x8000;
+        for (var i = 0; i < bytes.length; i += chunk) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        return btoa(binary);
+      }
+      function b64ToBytes(value) {
+        if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value) || value.length % 4 !== 0) fail("format");
+        var binary = atob(value);
+        var out = new Uint8Array(binary.length);
+        for (var i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
+        return out;
+      }
+      function normalizePassword(input) {
+        var trimmed = String(input).normalize("NFKC").trim();
+        var compact = trimmed.replace(/[\s-]+/g, "").toUpperCase();
+        if (GENERATED.test(compact) && /^[A-Za-z0-9\s-]+$/.test(trimmed)) return compact;
+        return trimmed;
+      }
+      function passwordOk(input) {
+        var normalized = normalizePassword(input);
+        return normalized.length >= 8 && normalized.length <= 200;
+      }
+      function cleanName(name) {
+        var cleaned = String(name || "").replace(/[\u0000-\u001f\u007f]/g, "").trim();
+        return cleaned.slice(0, 240) || "download";
+      }
+      function cleanType(type) {
+        if (/^[\w.+-]+\/[\w.+-]+$/.test(type) && type.length <= 120) return type;
+        return "";
+      }
+      function safeDownloadName(name) {
+        var base = cleanName(name).split(/[/\\]/).pop() || "download";
+        var cleaned = base.replace(/^\.+/, "").trim();
+        return cleaned.slice(0, 180) || "download";
+      }
+      function chunkAad(index) { return textEncoder.encode("sealedrop/v1/chunk/" + index); }
+      function fileLockPure() {
+const SBOX = new Uint8Array([
+  0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,
+  0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,
+  0xb7,0xfd,0x93,0x26,0x36,0x3f,0xf7,0xcc,0x34,0xa5,0xe5,0xf1,0x71,0xd8,0x31,0x15,
+  0x04,0xc7,0x23,0xc3,0x18,0x96,0x05,0x9a,0x07,0x12,0x80,0xe2,0xeb,0x27,0xb2,0x75,
+  0x09,0x83,0x2c,0x1a,0x1b,0x6e,0x5a,0xa0,0x52,0x3b,0xd6,0xb3,0x29,0xe3,0x2f,0x84,
+  0x53,0xd1,0x00,0xed,0x20,0xfc,0xb1,0x5b,0x6a,0xcb,0xbe,0x39,0x4a,0x4c,0x58,0xcf,
+  0xd0,0xef,0xaa,0xfb,0x43,0x4d,0x33,0x85,0x45,0xf9,0x02,0x7f,0x50,0x3c,0x9f,0xa8,
+  0x51,0xa3,0x40,0x8f,0x92,0x9d,0x38,0xf5,0xbc,0xb6,0xda,0x21,0x10,0xff,0xf3,0xd2,
+  0xcd,0x0c,0x13,0xec,0x5f,0x97,0x44,0x17,0xc4,0xa7,0x7e,0x3d,0x64,0x5d,0x19,0x73,
+  0x60,0x81,0x4f,0xdc,0x22,0x2a,0x90,0x88,0x46,0xee,0xb8,0x14,0xde,0x5e,0x0b,0xdb,
+  0xe0,0x32,0x3a,0x0a,0x49,0x06,0x24,0x5c,0xc2,0xd3,0xac,0x62,0x91,0x95,0xe4,0x79,
+  0xe7,0xc8,0x37,0x6d,0x8d,0xd5,0x4e,0xa9,0x6c,0x56,0xf4,0xea,0x65,0x7a,0xae,0x08,
+  0xba,0x78,0x25,0x2e,0x1c,0xa6,0xb4,0xc6,0xe8,0xdd,0x74,0x1f,0x4b,0xbd,0x8b,0x8a,
+  0x70,0x3e,0xb5,0x66,0x48,0x03,0xf6,0x0e,0x61,0x35,0x57,0xb9,0x86,0xc1,0x1d,0x9e,
+  0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,
+  0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16,
+]);
+const RCON = [0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x1b,0x36];
+const K256 = new Uint32Array([
+  0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+  0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+  0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+  0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+  0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+  0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+  0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2,
+]);
+
+function rotr(x, n) { return (x >>> n) | (x << (32 - n)); }
+
+function sha256(bytes) {
+  const n = bytes.length;
+  let len = n + 9;
+  if (len % 64) len += 64 - (len % 64);
+  const buf = new Uint8Array(len);
+  buf.set(bytes);
+  buf[n] = 0x80;
+  const view = new DataView(buf.buffer);
+  const bitsHi = Math.floor(n / 0x20000000);
+  const bitsLo = (n * 8) >>> 0;
+  view.setUint32(len - 8, bitsHi, false);
+  view.setUint32(len - 4, bitsLo, false);
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new Uint32Array(64);
+  for (let off = 0; off < len; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + K256[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+  }
+  const out = new Uint8Array(32);
+  const ov = new DataView(out.buffer);
+  ov.setUint32(0, h0); ov.setUint32(4, h1); ov.setUint32(8, h2); ov.setUint32(12, h3);
+  ov.setUint32(16, h4); ov.setUint32(20, h5); ov.setUint32(24, h6); ov.setUint32(28, h7);
+  return out;
+}
+
+function hmac(key, msg) {
+  let k = key;
+  if (k.length > 64) k = sha256(k);
+  const ipad = new Uint8Array(64);
+  const opad = new Uint8Array(64);
+  ipad.set(k);
+  opad.set(k);
+  for (let i = 0; i < 64; i++) { ipad[i] ^= 0x36; opad[i] ^= 0x5c; }
+  const inner = new Uint8Array(64 + msg.length);
+  inner.set(ipad);
+  inner.set(msg, 64);
+  const innerHash = sha256(inner);
+  const outer = new Uint8Array(96);
+  outer.set(opad);
+  outer.set(innerHash, 64);
+  return sha256(outer);
+}
+
+function pbkdf2(password, salt, iterations) {
+  const block = new Uint8Array(salt.length + 4);
+  block.set(salt);
+  new DataView(block.buffer).setUint32(salt.length, 1, false);
+  let u = hmac(password, block);
+  const t = new Uint8Array(u);
+  for (let i = 1; i < iterations; i++) {
+    u = hmac(password, u);
+    for (let j = 0; j < 32; j++) t[j] ^= u[j];
+  }
+  return t;
+}
+
+function rotWord(w) { return ((w << 8) | (w >>> 24)) >>> 0; }
+function subWord(w) {
+  return (
+    (SBOX[(w >>> 24) & 255] << 24) |
+    (SBOX[(w >>> 16) & 255] << 16) |
+    (SBOX[(w >>> 8) & 255] << 8) |
+    SBOX[w & 255]
+  ) >>> 0;
+}
+function expandKey(key) {
+  const w = new Uint32Array(60);
+  for (let i = 0; i < 8; i++) {
+    w[i] = ((key[4 * i] << 24) | (key[4 * i + 1] << 16) | (key[4 * i + 2] << 8) | key[4 * i + 3]) >>> 0;
+  }
+  for (let i = 8; i < 60; i++) {
+    let temp = w[i - 1];
+    if (i % 8 === 0) temp = (subWord(rotWord(temp)) ^ (RCON[i / 8 - 1] << 24)) >>> 0;
+    else if (i % 8 === 4) temp = subWord(temp);
+    w[i] = (w[i - 8] ^ temp) >>> 0;
+  }
+  return w;
+}
+function addRoundKey(s, w, round) {
+  for (let c = 0; c < 4; c++) {
+    const word = w[round * 4 + c];
+    s[4 * c] ^= word >>> 24;
+    s[4 * c + 1] ^= (word >>> 16) & 255;
+    s[4 * c + 2] ^= (word >>> 8) & 255;
+    s[4 * c + 3] ^= word & 255;
+  }
+}
+function xtime(a) { return ((a << 1) ^ ((a & 128) ? 0x1b : 0)) & 255; }
+function encryptBlock(w, input) {
+  const s = new Uint8Array(16);
+  s.set(input);
+  addRoundKey(s, w, 0);
+  for (let round = 1; round <= 14; round++) {
+    for (let i = 0; i < 16; i++) s[i] = SBOX[s[i]];
+    let t = s[1]; s[1] = s[5]; s[5] = s[9]; s[9] = s[13]; s[13] = t;
+    t = s[2]; s[2] = s[10]; s[10] = t; t = s[6]; s[6] = s[14]; s[14] = t;
+    t = s[15]; s[15] = s[11]; s[11] = s[7]; s[7] = s[3]; s[3] = t;
+    if (round !== 14) {
+      for (let c = 0; c < 4; c++) {
+        const i = c * 4;
+        const a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3];
+        s[i] = xtime(a0) ^ xtime(a1) ^ a1 ^ a2 ^ a3;
+        s[i + 1] = a0 ^ xtime(a1) ^ xtime(a2) ^ a2 ^ a3;
+        s[i + 2] = a0 ^ a1 ^ xtime(a2) ^ xtime(a3) ^ a3;
+        s[i + 3] = xtime(a0) ^ a0 ^ a1 ^ a2 ^ xtime(a3);
+      }
+    }
+    addRoundKey(s, w, round);
+  }
+  return s;
+}
+function gmul(x, y) {
+  const z = new Uint8Array(16);
+  const v = new Uint8Array(y);
+  for (let i = 0; i < 16; i++) {
+    for (let j = 0; j < 8; j++) {
+      if (x[i] & (1 << (7 - j))) {
+        for (let k = 0; k < 16; k++) z[k] ^= v[k];
+      }
+      const lsb = v[15] & 1;
+      for (let k = 15; k > 0; k--) v[k] = (v[k] >>> 1) | ((v[k - 1] & 1) << 7);
+      v[0] = (v[0] >>> 1) ^ (lsb ? 0xe1 : 0);
+    }
+  }
+  return z;
+}
+function ghash(H, aad, ct) {
+  const y = new Uint8Array(16);
+  function absorb(buf) {
+    let off = 0;
+    while (off < buf.length) {
+      const n = Math.min(16, buf.length - off);
+      for (let i = 0; i < n; i++) y[i] ^= buf[off + i];
+      y.set(gmul(y, H));
+      off += n;
+    }
+  }
+  if (aad.length) absorb(aad);
+  if (ct.length) absorb(ct);
+  const len = new Uint8Array(16);
+  const dv = new DataView(len.buffer);
+  dv.setUint32(4, aad.length * 8, false);
+  dv.setUint32(12, ct.length * 8, false);
+  for (let i = 0; i < 16; i++) y[i] ^= len[i];
+  y.set(gmul(y, H));
+  return y;
+}
+function inc32(block) {
+  for (let i = 15; i >= 12; i--) {
+    block[i] = (block[i] + 1) & 255;
+    if (block[i]) break;
+  }
+}
+function gcm(key, iv, data, aad, decrypt) {
+  const rk = expandKey(key);
+  const H = encryptBlock(rk, new Uint8Array(16));
+  const j0 = new Uint8Array(16);
+  j0.set(iv);
+  j0[15] = 1;
+  const counter = new Uint8Array(j0);
+  inc32(counter);
+  let tag;
+  let body = data;
+  if (decrypt) {
+    if (data.length < 16) throw new Error("auth");
+    tag = data.subarray(data.length - 16);
+    body = data.subarray(0, data.length - 16);
+  }
+  const out = new Uint8Array(body.length);
+  let off = 0;
+  while (off < body.length) {
+    const stream = encryptBlock(rk, counter);
+    inc32(counter);
+    const n = Math.min(16, body.length - off);
+    for (let j = 0; j < n; j++) out[off + j] = body[off + j] ^ stream[j];
+    off += n;
+  }
+  const cipher = decrypt ? body : out;
+  const S = ghash(H, aad, cipher);
+  const mask = encryptBlock(rk, j0);
+  for (let j = 0; j < 16; j++) S[j] ^= mask[j];
+  if (decrypt) {
+    let diff = 0;
+    for (let j = 0; j < 16; j++) diff |= S[j] ^ tag[j];
+    if (diff) throw new Error("auth");
+    return out;
+  }
+  const both = new Uint8Array(out.length + 16);
+  both.set(out);
+  both.set(S, out.length);
+  return both;
+}
+
+
+  function gcmEncrypt(key, iv, plain, aad) {
+    return gcm(key, iv, plain, aad || new Uint8Array(0), false);
+  }
+  function gcmDecrypt(key, iv, data, aad) {
+    return gcm(key, iv, data, aad || new Uint8Array(0), true);
+  }
+  return { pbkdf2: pbkdf2, gcmEncrypt: gcmEncrypt, gcmDecrypt: gcmDecrypt };
+}
+var pure = fileLockPure();
+function subtleOk() {
+  try {
+    return typeof crypto !== "undefined" && !!crypto.subtle && typeof crypto.subtle.importKey === "function" && typeof crypto.subtle.deriveBits === "function" && typeof crypto.subtle.encrypt === "function" && typeof crypto.subtle.decrypt === "function";
+  } catch (error) {
+    return false;
+  }
+}
+async function deriveRaw(password, salt, iterations, usePure) {
+        if (!usePure && subtleOk()) {
+          var material = await crypto.subtle.importKey("raw", toArrayBuffer(textEncoder.encode(password)), "PBKDF2", false, ["deriveBits"]);
+          var bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: toArrayBuffer(salt), iterations: iterations }, material, 256);
+          return new Uint8Array(bits);
+        }
+        await new Promise(function (resolve) { setTimeout(resolve, 0); });
+        return pure.pbkdf2(textEncoder.encode(password), salt, iterations);
+      }
+      async function aesEncrypt(raw, plain, aad, usePure) {
+        var iv = randomBytes(12);
+        if (!usePure && subtleOk()) {
+          var key = await crypto.subtle.importKey("raw", toArrayBuffer(raw), { name: "AES-GCM" }, false, ["encrypt"]);
+          var ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: toArrayBuffer(iv), additionalData: toArrayBuffer(aad), tagLength: 128 }, key, toArrayBuffer(plain)));
+          return { iv: iv, ct: ct };
+        }
+        return { iv: iv, ct: pure.gcmEncrypt(raw, iv, plain, aad) };
+      }
+      async function aesDecrypt(raw, iv, ct, aad, usePure) {
+        try {
+          if (!usePure && subtleOk()) {
+            var key = await crypto.subtle.importKey("raw", toArrayBuffer(raw), { name: "AES-GCM" }, false, ["decrypt"]);
+            return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: toArrayBuffer(iv), additionalData: toArrayBuffer(aad), tagLength: 128 }, key, toArrayBuffer(ct)));
+          }
+          return pure.gcmDecrypt(raw, iv, ct, aad);
+        } catch (error) {
+          fail("auth");
+        }
+      }
+
+      function encodeFrame(iv, ct) {
+        var frame = new Uint8Array(4 + iv.length + ct.length);
+        new DataView(frame.buffer).setUint32(0, iv.length + ct.length, true);
+        frame.set(iv, 4);
+        frame.set(ct, 4 + iv.length);
+        return frame;
+      }
+      function concat(parts) {
+        var length = 0;
+        for (var i = 0; i < parts.length; i += 1) length += parts[i].length;
+        var out = new Uint8Array(length);
+        var offset = 0;
+        for (var j = 0; j < parts.length; j += 1) {
+          out.set(parts[j], offset);
+          offset += parts[j].length;
+        }
+        return out;
+      }
+      async function sealToEnc(plain, name, type, password, options) {
+        options = options || {};
+        var bytes = plain instanceof Uint8Array ? plain : new Uint8Array(plain);
+        if (bytes.length > MAX) fail("size");
+        var normalized = normalizePassword(password || "");
+        if (!passwordOk(normalized)) fail("code");
+        var iterations = options.iterations == null ? ITERATIONS : options.iterations;
+        var chunkSize = options.chunkSize == null ? CHUNK : options.chunkSize;
+        if (!Number.isInteger(iterations) || iterations < 1 || iterations > 5000000) fail("format");
+        if (!Number.isInteger(chunkSize) || chunkSize < 16 || chunkSize > CHUNK) fail("format");
+        var salt = randomBytes(16);
+        var usePure = !!(options && options.forcePure) || !subtleOk();
+        var key = await deriveRaw(normalized, salt, iterations, usePure);
+        var metaPlain = textEncoder.encode(JSON.stringify({ name: cleanName(name), type: cleanType(type) }));
+        var metaEnc = await aesEncrypt(key, metaPlain, META_AAD, usePure);
+        var frames = [];
+        var index = 0;
+        for (var offset = 0; offset < bytes.length; offset += chunkSize) {
+          var slice = bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length));
+          var encrypted = await aesEncrypt(key, slice, chunkAad(index), usePure);
+          frames.push(encodeFrame(encrypted.iv, encrypted.ct));
+          index += 1;
+          if (options.onProgress) options.onProgress(Math.min(offset + slice.length, bytes.length), bytes.length);
+        }
+        var body = concat(frames);
+        var header = {
+          v: 1,
+          keyMode: "code",
+          chunkSize: chunkSize,
+          plainSize: bytes.length,
+          kdf: { name: "PBKDF2-SHA256", iterations: iterations, salt: bytesToB64(salt) },
+          meta: { iv: bytesToB64(metaEnc.iv), ct: bytesToB64(metaEnc.ct) }
+        };
+        var json = textEncoder.encode(JSON.stringify(header));
+        if (json.length > 65536) fail("format");
+        var out = new Uint8Array(MAGIC.length + 4 + json.length + body.length);
+        out.set(MAGIC, 0);
+        new DataView(out.buffer).setUint32(MAGIC.length, json.length, true);
+        out.set(json, MAGIC.length + 4);
+        out.set(body, MAGIC.length + 4 + json.length);
+        return out;
+      }
+      function unpack(file) {
+        var bytes = file instanceof Uint8Array ? file : new Uint8Array(file);
+        if (bytes.byteOffset !== 0 || bytes.byteLength !== bytes.buffer.byteLength) bytes = new Uint8Array(bytes);
+        if (bytes.length < MAGIC.length + 4) fail("format");
+        for (var i = 0; i < MAGIC.length; i += 1) if (bytes[i] !== MAGIC[i]) fail("format");
+        var len = new DataView(bytes.buffer).getUint32(MAGIC.length, true);
+        if (len < 2 || len > 65536) fail("format");
+        var start = MAGIC.length + 4;
+        if (start + len > bytes.length) fail("format");
+        var header;
+        try { header = JSON.parse(new TextDecoder().decode(bytes.subarray(start, start + len))); }
+        catch (error) { fail("format"); }
+        if (!header || header.v !== 1 || header.keyMode !== "code" || !header.kdf || header.kdf.name !== "PBKDF2-SHA256") fail("format");
+        return { header: header, body: bytes.subarray(start + len) };
+      }
+      async function openEncFile(file, password, options) {
+        var unpacked = unpack(file);
+        var header = unpacked.header;
+        var normalized = normalizePassword(password || "");
+        if (!normalized) fail("auth");
+        var salt;
+        try { salt = b64ToBytes(header.kdf.salt); } catch (error) { fail("format"); }
+        if (salt.length !== 16) fail("format");
+        var usePure = !!(options && options.forcePure) || !subtleOk();
+        var key = await deriveRaw(normalized, salt, header.kdf.iterations, usePure);
+        var meta = await aesDecrypt(key, b64ToBytes(header.meta.iv), b64ToBytes(header.meta.ct), META_AAD, usePure);
+        var parsed;
+        try { parsed = JSON.parse(new TextDecoder().decode(meta)); } catch (error) { fail("format"); }
+        var plainSize = header.plainSize;
+        var chunkSize = header.chunkSize;
+        if (!Number.isInteger(plainSize) || plainSize < 0 || plainSize > MAX) fail("size");
+        if (!Number.isInteger(chunkSize) || chunkSize < 16 || chunkSize > CHUNK) fail("format");
+        var out = new Uint8Array(plainSize);
+        var body = unpacked.body;
+        var offset = 0;
+        var written = 0;
+        var index = 0;
+        var maxFrame = chunkSize + 28;
+        var view = new DataView(body.buffer, body.byteOffset, body.byteLength);
+        while (offset < body.length) {
+          if (body.length - offset < 4) fail("format");
+          var frameLen = view.getUint32(offset, true);
+          offset += 4;
+          if (frameLen < 28 || frameLen > maxFrame || offset + frameLen > body.length) fail("format");
+          var plain = await aesDecrypt(key, body.slice(offset, offset + 12), body.slice(offset + 12, offset + frameLen), chunkAad(index), usePure);
+          offset += frameLen;
+          if (written + plain.length > out.length) fail("size");
+          out.set(plain, written);
+          written += plain.length;
+          index += 1;
+        }
+        if (written !== plainSize) fail("size");
+        return { bytes: out, name: cleanName(parsed.name), type: cleanType(parsed.type) };
+      }
+      function toCopyBlock(bytes) {
+        var raw = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+        var text = "FILELOCK:1:" + bytesToB64(raw);
+        if (text.length > COPY_MAX_CHARS) return null;
+        return text;
+      }
+      function fromCopyBlock(text) {
+        var trimmed = String(text || "").replace(/\s+/g, "");
+        var marker = trimmed.indexOf("FILELOCK:1:") === 0 ? "FILELOCK:1:" : (trimmed.indexOf("SEALEDROP:1:") === 0 ? "SEALEDROP:1:" : "");
+        if (!marker) fail("format");
+        return b64ToBytes(trimmed.slice(marker.length));
+      }
+      function shareMessage(page) {
+        return "Sent you a secure file. I'll send the password separately. Open it at " + page;
+      }
+      function pageAddress() {
+        try {
+          if (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+            return location.href.split("#")[0];
+          }
+        } catch (error) { /* opened as a local file */ }
+        return "file-lock.html";
+      }
+      function mailtoUrl(message) {
+        return "mailto:?subject=" + encodeURIComponent("A secure file") + "&body=" + encodeURIComponent(message);
+      }
+      function smsUrl(message) {
+        return "sms:?&body=" + encodeURIComponent(message);
+      }
+      var LINK_MAX = 48000;
+      function lockedFileName(name) {
+        return safeDownloadName(name).replace(/\.locked\.html$/i, "") + ".locked.html";
+      }
+      function shareLinkFor(encBytes, page) {
+        var block = "FILELOCK:1:" + bytesToB64(encBytes);
+        var link = String(page || "file-lock.html").split("#")[0] + "#" + block;
+        if (link.length > LINK_MAX) return null;
+        return link;
+      }
+      function isHostedAddress(page) {
+        var value = String(page || "");
+        return value.indexOf("https:") === 0 || value.indexOf("http:") === 0;
+      }
+      function sharePlan(encBytes, page) {
+        var address = String(page || "");
+        if (!isHostedAddress(address)) return { kind: "file", link: null };
+        var link = shareLinkFor(encBytes, address);
+        if (!link) return { kind: "file", link: null };
+        return { kind: "link", link: link };
+      }
+
+      function lockedOpen(file, password) {
+        var engine = fileLockPure();
+        var te = new TextEncoder();
+        var td = new TextDecoder();
+        var magic = te.encode("SDENC1\0");
+        var metaAad = te.encode("sealedrop/v1/meta");
+        var generated = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8,64}$/;
+        function fail(code) { var error = new Error(code); error.code = code; throw error; }
+        function b64(value) {
+          if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value) || value.length % 4 !== 0) fail("format");
+          var binary = atob(value);
+          var out = new Uint8Array(binary.length);
+          for (var i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
+          return out;
+        }
+        function norm(input) {
+          var text = String(input == null ? "" : input);
+          try { text = text.normalize("NFKC"); } catch (error) { /* older webviews */ }
+          text = text.trim();
+          var compact = text.replace(/[\s-]+/g, "").toUpperCase();
+          if (generated.test(compact) && /^[A-Za-z0-9\s-]+$/.test(text)) return compact;
+          return text;
+        }
+        function canSubtle() {
+          try {
+            return typeof crypto !== "undefined" && crypto.subtle && typeof crypto.subtle.decrypt === "function" && typeof crypto.subtle.deriveBits === "function";
+          } catch (error) { return false; }
+        }
+        function toAB(bytes) { var copy = new Uint8Array(bytes.byteLength); copy.set(bytes); return copy.buffer; }
+        return (async function () {
+          if (typeof file === "string") {
+            var text = file.replace(/\s+/g, "");
+            var marker = text.indexOf("FILELOCK:1:") === 0 ? "FILELOCK:1:" : (text.indexOf("SEALEDROP:1:") === 0 ? "SEALEDROP:1:" : "");
+            if (!marker) fail("format");
+            file = b64(text.slice(marker.length));
+          }
+          var bytes = file instanceof Uint8Array ? file : new Uint8Array(file);
+          if (bytes.byteOffset !== 0 || bytes.byteLength !== bytes.buffer.byteLength) bytes = new Uint8Array(bytes);
+          if (bytes.length < magic.length + 4) fail("format");
+          for (var i = 0; i < magic.length; i += 1) if (bytes[i] !== magic[i]) fail("format");
+          var len = new DataView(bytes.buffer).getUint32(magic.length, true);
+          if (len < 2 || len > 65536 || magic.length + 4 + len > bytes.length) fail("format");
+          var start = magic.length + 4;
+          var header;
+          try { header = JSON.parse(td.decode(bytes.subarray(start, start + len))); }
+          catch (error) { fail("format"); }
+          if (!header || header.v !== 1 || header.keyMode !== "code" || !header.kdf || header.kdf.name !== "PBKDF2-SHA256") fail("format");
+          var normalized = norm(password || "");
+          if (!normalized) fail("auth");
+          var salt = b64(header.kdf.salt);
+          if (salt.length !== 16) fail("format");
+          var iterations = header.kdf.iterations;
+          var plainSize = header.plainSize;
+          var chunkSize = header.chunkSize;
+          if (!Number.isInteger(iterations) || iterations < 1 || iterations > 5000000) fail("format");
+          if (!Number.isInteger(plainSize) || plainSize < 0 || plainSize > 104857600) fail("size");
+          if (!Number.isInteger(chunkSize) || chunkSize < 16 || chunkSize > 1048576) fail("format");
+          var useSubtle = canSubtle();
+          var raw;
+          if (useSubtle) {
+            var material = await crypto.subtle.importKey("raw", toAB(te.encode(normalized)), "PBKDF2", false, ["deriveBits"]);
+            raw = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: toAB(salt), iterations: iterations }, material, 256));
+          } else {
+            await new Promise(function (resolve) { setTimeout(resolve, 0); });
+            raw = engine.pbkdf2(te.encode(normalized), salt, iterations);
+          }
+          async function dec(iv, ct, aad) {
+            try {
+              if (useSubtle) {
+                var key = await crypto.subtle.importKey("raw", toAB(raw), { name: "AES-GCM" }, false, ["decrypt"]);
+                return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: toAB(iv), additionalData: toAB(aad), tagLength: 128 }, key, toAB(ct)));
+              }
+              return engine.gcmDecrypt(raw, iv, ct, aad);
+            } catch (error) { fail("auth"); }
+          }
+          var meta = JSON.parse(td.decode(await dec(b64(header.meta.iv), b64(header.meta.ct), metaAad)));
+          var out = new Uint8Array(plainSize);
+          var body = bytes.subarray(start + len);
+          var offset = 0;
+          var written = 0;
+          var index = 0;
+          var view = new DataView(body.buffer, body.byteOffset, body.byteLength);
+          var maxFrame = chunkSize + 28;
+          while (offset < body.length) {
+            if (body.length - offset < 4) fail("format");
+            var frameLen = view.getUint32(offset, true);
+            offset += 4;
+            if (frameLen < 28 || frameLen > maxFrame || offset + frameLen > body.length) fail("format");
+            var plain = await dec(body.slice(offset, offset + 12), body.slice(offset + 12, offset + frameLen), te.encode("sealedrop/v1/chunk/" + index));
+            offset += frameLen;
+            if (written + plain.length > out.length) fail("size");
+            out.set(plain, written);
+            written += plain.length;
+            index += 1;
+          }
+          if (written !== plainSize) fail("size");
+          var name = String(meta.name || "download").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 240) || "download";
+          name = name.split(/[/\\]/).pop() || "download";
+          var type = (typeof meta.type === "string" && /^[\w.+-]+\/[\w.+-]+$/.test(meta.type) && meta.type.length <= 120) ? meta.type : "";
+          return { bytes: out, name: name, type: type };
+        })();
+      }
+      function lockedBoot() {
+        var root = typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : this);
+        root.unlockPayload = function (pw) { return lockedOpen(PAYLOAD, pw); };
+        if (typeof document === "undefined") return;
+        var note = document.getElementById("js-note");
+        if (note) note.hidden = true;
+        var back = document.getElementById("back-btn");
+        function leave() { if (history.length > 1) history.back(); }
+        if (!back) return;
+        if (history.length <= 1) back.disabled = true;
+        else back.addEventListener("click", leave);
+        var swipe = null;
+        document.addEventListener("touchstart", function (event) {
+          if (!window.matchMedia("(pointer: coarse)").matches) return;
+          if (event.touches.length !== 1) return;
+          var tag = event.target && event.target.tagName;
+          if (tag === "INPUT" || tag === "TEXTAREA") return;
+          var touch = event.touches[0];
+          if (touch.clientX > 48) return;
+          swipe = { x: touch.clientX, y: touch.clientY, on: 1 };
+        }, { passive: true });
+        document.addEventListener("touchmove", function (event) {
+          if (!swipe || !swipe.on) return;
+          var touch = event.touches[0];
+          var dx = touch.clientX - swipe.x;
+          var dy = touch.clientY - swipe.y;
+          if (Math.abs(dy) > 28 && Math.abs(dy) > Math.abs(dx)) swipe.on = 0;
+        }, { passive: true });
+        document.addEventListener("touchend", function (event) {
+          if (!swipe || !swipe.on) { swipe = null; return; }
+          var touch = event.changedTouches[0];
+          var dx = touch.clientX - swipe.x;
+          var dy = touch.clientY - swipe.y;
+          swipe = null;
+          if (dx >= 72 && Math.abs(dx) > Math.abs(dy)) leave();
+        });
+        document.getElementById("eye").addEventListener("click", function () {
+          var input = document.getElementById("pw");
+          var show = input.type === "password";
+          input.type = show ? "text" : "password";
+          this.textContent = show ? "Hide" : "Show";
+        });
+        document.getElementById("f").addEventListener("submit", async function (event) {
+          event.preventDefault();
+          var err = document.getElementById("err");
+          var button = event.target.querySelector("button");
+          err.textContent = "";
+          button.disabled = true;
+          button.textContent = "Checking…";
+          try {
+            var opened = await root.unlockPayload(document.getElementById("pw").value);
+            var type = opened.type || "application/octet-stream";
+            var blob = new Blob([opened.bytes], { type: type });
+            var mobile = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+            if (mobile && typeof File === "function" && navigator.share && navigator.canShare) {
+              try {
+                var shared = new File([opened.bytes], opened.name, { type: type });
+                if (navigator.canShare({ files: [shared] })) {
+                  await navigator.share({ files: [shared] });
+                  return;
+                }
+              } catch (error) {
+                if (error && error.name === "AbortError") return;
+              }
+            }
+            var url = URL.createObjectURL(blob);
+            var link = document.createElement("a");
+            link.href = url;
+            link.download = opened.name;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+          } catch (error) {
+            err.textContent = "That password does not match. Try again.";
+          } finally {
+            button.disabled = false;
+            button.textContent = "Unlock";
+          }
+        });
+      }
+      function buildLockedHtml(encBytes) {
+        var payload = JSON.stringify("FILELOCK:1:" + bytesToB64(encBytes));
+        var notice = "This locked file has to be opened in a web browser. Save or download it, then open it in Safari or Chrome. On iPhone, tap Share, choose Save to Files, then open it in Safari. If you were sent a link, open that instead.";
+        var script = "var PAYLOAD=" + payload + ";\n" + fileLockPure.toString() + "\n" + lockedOpen.toString() + "\n" + lockedBoot.toString() + "\nlockedBoot();\n";
+        return "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"color-scheme\" content=\"dark\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:\"><title>File Lock</title><style>:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#000;color:#fff}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif}main{max-width:28rem;margin:0 auto;padding:max(1.75rem,env(safe-area-inset-top)) 1.35rem max(2rem,env(safe-area-inset-bottom));min-height:100vh}.top{display:flex;align-items:center;gap:.15rem;min-height:3rem;margin-left:-.55rem}.brand{font-weight:700}.back{width:3rem;height:3rem;padding:0;display:grid;place-items:center;background:transparent;color:#fff;border:0}.back svg{width:1.7rem;height:1.7rem}.back:disabled{opacity:.28}h1{font-size:clamp(2.6rem,12vw,4.2rem);line-height:.95;letter-spacing:-.055em;margin:1.2rem 0 .8rem}.lede,.hint{color:#8a8f98}.lede{font-size:1.05rem;line-height:1.45;margin:0 0 1.4rem}.note{background:#141414;border:1px solid #2a2a2a;border-radius:1rem;padding:.9rem 1rem;margin:0 0 1.2rem;line-height:1.45}.pw{position:relative}input{width:100%;min-height:3.5rem;border:1px solid #2a2a2a;background:#111;color:#fff;border-radius:1rem;font:1.05rem/1.4 inherit;padding:.85rem 3.2rem .85rem 1rem}.eye{position:absolute;right:.35rem;top:50%;transform:translateY(-50%);background:none;border:0;color:#8a8f98;min-height:2.6rem;padding:0 .7rem}.send{width:100%;min-height:3.4rem;border:0;border-radius:999px;background:#fff;color:#000;font:650 1.05rem/1 inherit;margin-top:.9rem}.hint{font-size:.92rem;margin:.7rem 0 0}.err{color:#ff8d8d;min-height:1.3rem}[hidden]{display:none !important}</style></head><body><main><div class=\"top\"><button class=\"back\" id=\"back-btn\" type=\"button\" aria-label=\"Back\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M15.5 4.5 8 12l7.5 7.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path></svg></button><div class=\"brand\">File Lock</div></div><noscript><p class=\"note\">" + notice + "</p><style>#js-note{display:none !important}</style></noscript><p class=\"note\" id=\"js-note\">" + notice + "</p><h1>Unlock.</h1><p class=\"lede\">Enter the password.</p><form id=\"f\"><div class=\"pw\"><input id=\"pw\" type=\"password\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"Password\" aria-label=\"Password\" enterkeyhint=\"go\"><button class=\"eye\" id=\"eye\" type=\"button\">Show</button></div><p class=\"hint\">Press Enter.</p><button class=\"send\" type=\"submit\">Unlock</button></form><p class=\"err\" id=\"err\" role=\"alert\"></p></main><script>" + script + "<\/script></body></html>";
+      }
+      function canShareFile(nav, file) {
+        try {
+          return !!(nav && nav.canShare && nav.canShare({ files: [file] }));
+        } catch (error) {
+          return false;
+        }
+      }
+      function backTarget(path) {
+        if (path === "/send") return "/password";
+        if (path === "/password") return "/drop";
+        if (path === "/drop" || path === "/open") return "/";
+        return null;
+      }
+      function swipeShouldGoBack(start, end, tag) {
+        var name = String(tag || "").toUpperCase();
+        if (name === "INPUT" || name === "TEXTAREA") return false;
+        if (!start || !end || start.x > 48) return false;
+        var dx = end.x - start.x;
+        var dy = end.y - start.y;
+        if (Math.abs(dy) > 28 && Math.abs(dy) > Math.abs(dx)) return false;
+        return dx >= 72 && Math.abs(dx) > Math.abs(dy);
+      }
+
+      var root = typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : this);
+      root.Sealedrop = {
+        ITERATIONS: ITERATIONS,
+        COPY_MAX_CHARS: COPY_MAX_CHARS,
+        normalizePassword: normalizePassword,
+        safeDownloadName: safeDownloadName,
+        sealToEnc: sealToEnc,
+        openEncFile: openEncFile,
+        toCopyBlock: toCopyBlock,
+        fromCopyBlock: fromCopyBlock,
+        shareMessage: shareMessage,
+        mailtoUrl: mailtoUrl,
+        smsUrl: smsUrl,
+        canShareFile: canShareFile,
+        pageAddress: pageAddress,
+        backTarget: backTarget,
+        swipeShouldGoBack: swipeShouldGoBack,
+        LINK_MAX: LINK_MAX,
+        lockedFileName: lockedFileName,
+        shareLinkFor: shareLinkFor,
+        sharePlan: sharePlan,
+        buildLockedHtml: buildLockedHtml
+      };
+
+      if (typeof document === "undefined") return;
+      var earlyNote = document.getElementById("js-note");
+      if (earlyNote) earlyNote.hidden = true;
+      if (location.protocol !== "http:" && location.protocol !== "https:") {
+        var hostHint = document.getElementById("host-hint");
+        if (hostHint) hostHint.hidden = false;
+      }
+
+      var chosen = null;
+      var packed = null;
+      var encName = "";
+      var block = null;
+      var openFile = null;
+      var password = document.getElementById("password");
+      var status = document.getElementById("action-status");
+      var pages = ["page-home", "page-drop", "page-password", "page-send", "page-open"];
+
+      function encFile() {
+        return new File([buildLockedHtml(packed)], encName, { type: "text/html" });
+      }
+      async function deliverOpened(opened) {
+        var name = safeDownloadName(opened.name);
+        var type = opened.type || "application/octet-stream";
+        var mobile = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+        if (mobile && typeof File === "function" && navigator.share && navigator.canShare) {
+          try {
+            var file = new File([opened.bytes], name, { type: type });
+            if (navigator.canShare({ files: [file] })) {
+              await navigator.share({ files: [file] });
+              return;
+            }
+          } catch (error) {
+            if (error && error.name === "AbortError") return;
+          }
+        }
+        saveBytes(opened.bytes, name);
+      }
+      function saveBytes(bytes, filename) {
+        var url = URL.createObjectURL(new Blob([bytes]));
+        var link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+      }
+      function openDraft(url) {
+        if (root.Sealedrop.onDraft) root.Sealedrop.onDraft(url);
+        try { location.href = url; } catch (error) { /* some browsers block sms and mailto */ }
+      }
+      async function copyText(text) {
+        try {
+          if (navigator.clipboard && window.isSecureContext && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+            return true;
+          }
+        } catch (error) { /* fall through */ }
+        try {
+          var area = document.createElement("textarea");
+          area.value = text;
+          document.body.appendChild(area);
+          area.select();
+          var ok = document.execCommand("copy");
+          area.remove();
+          return ok;
+        } catch (error) {
+          return false;
+        }
+      }
+      function flash(button, label) {
+        var previous = button.textContent;
+        button.textContent = label;
+        setTimeout(function () { button.textContent = previous; }, 1600);
+      }
+      function pathOf() {
+        var hash = (location.hash || "").replace(/^#/, "");
+        if (hash.indexOf("FILELOCK:1:") === 0 || hash.indexOf("SEALEDROP:1:") === 0) return "/open";
+        if (hash === "" || hash === "/" || hash === "/home") return "/";
+        if (hash === "/drop" || hash === "/password" || hash === "/send" || hash === "/open") return hash;
+        return "/";
+      }
+      function show(path) {
+        var current = path === "/" ? "page-home" : "page" + path.replace("/", "-");
+        pages.forEach(function (id) {
+          document.getElementById(id).hidden = id !== current;
+        });
+        if (path === "/send") { /* one set of actions on phone and laptop */ }
+        if (path === "/password") password.focus();
+        updateBack();
+      }
+      var received = null;
+      function render() {
+        var hash = (location.hash || "").replace(/^#/, "");
+        var hint = document.getElementById("open-hint");
+        if (hash.indexOf("FILELOCK:1:") === 0 || hash.indexOf("SEALEDROP:1:") === 0) {
+          try { received = fromCopyBlock(hash); } catch (error) { received = null; }
+          if (hint) hint.textContent = received ? "Enter the password." : "Open the link you were sent.";
+          show("/open");
+          return;
+        }
+        if (pathOf() !== "/open") received = null;
+        if (hint && pathOf() === "/open") hint.textContent = "Open the link you were sent.";
+        var path = pathOf();
+        if ((path === "/password" && !chosen) || (path === "/send" && !packed)) {
+          if (location.hash !== "#/") location.replace("#/");
+          else show("/");
+          return;
+        }
+        show(path);
+      }
+      function go(path) { location.hash = "#" + path; }
+      function goBack() {
+        var path = pathOf();
+        var target = backTarget(path);
+        if (target) {
+          go(target);
+          return;
+        }
+        if (history.length > 1) history.back();
+      }
+      function updateBack() {
+        var button = document.getElementById("back-btn");
+        var atHome = pathOf() === "/";
+        var canLeave = history.length > 1;
+        button.disabled = atHome && !canLeave;
+      }
+
+      function takeFile(file) {
+        var dropError = document.getElementById("drop-error");
+        if (!file) return;
+        if (file.size > MAX) { dropError.textContent = "That file is over 100 MB."; return; }
+        chosen = file;
+        packed = null;
+        block = null;
+        dropError.textContent = "";
+        document.getElementById("file-name").textContent = file.name;
+        password.value = "";
+        go("/password");
+      }
+
+      document.getElementById("file").addEventListener("change", function (event) {
+        takeFile(event.target.files && event.target.files[0]);
+      });
+      document.getElementById("drop").addEventListener("dragover", function (event) { event.preventDefault(); });
+      document.getElementById("drop").addEventListener("drop", function (event) {
+        event.preventDefault();
+        takeFile(event.dataTransfer.files && event.dataTransfer.files[0]);
+      });
+      document.getElementById("go-send").addEventListener("click", function () { go("/drop"); });
+      document.getElementById("go-receive").addEventListener("click", function () { go("/open"); });
+      Array.prototype.forEach.call(document.querySelectorAll(".home"), function (button) {
+        button.addEventListener("click", function () { go("/"); });
+      });
+      document.getElementById("eye").addEventListener("click", function () {
+        var showPw = password.type === "password";
+        password.type = showPw ? "text" : "password";
+        document.getElementById("eye").textContent = showPw ? "Hide" : "Show";
+      });
+      document.getElementById("pw-form").addEventListener("submit", async function (event) {
+        event.preventDefault();
+        var pwError = document.getElementById("pw-error");
+        pwError.textContent = "";
+        if (!chosen) { go("/drop"); return; }
+        if (!passwordOk(password.value)) { pwError.textContent = "Use at least 8 characters."; return; }
+        password.disabled = true;
+        try {
+          var plain = new Uint8Array(await chosen.arrayBuffer());
+          packed = await sealToEnc(plain, chosen.name, chosen.type, password.value);
+          var page = pageAddress();
+          var plan = sharePlan(packed, page);
+          encName = lockedFileName(chosen.name);
+          block = plan.link;
+          var note = document.getElementById("copy-note");
+          if (plan.kind === "link") {
+            document.getElementById("send-name").textContent = "Link ready.";
+            note.hidden = true;
+          } else {
+            document.getElementById("send-name").textContent = encName;
+            note.hidden = false;
+            note.textContent = isHostedAddress(page)
+              ? "This file is too big for a link. It has to be opened in a web browser."
+              : "Open File Lock from your Pages address to send a link. This file has to be opened in a web browser.";
+          }
+          document.getElementById("fallback-note").hidden = true;
+          document.getElementById("mail-fallback").hidden = true;
+          document.getElementById("sms-fallback").hidden = true;
+          status.textContent = "";
+          go("/send");
+        } catch (error) {
+          pwError.textContent = "This device could not lock the file.";
+        } finally {
+          password.disabled = false;
+        }
+      });
+
+      function revealDrafts(message) {
+        var mail = document.getElementById("mail-fallback");
+        var sms = document.getElementById("sms-fallback");
+        var note = document.getElementById("fallback-note");
+        if (mail) mail.href = mailtoUrl(message);
+        if (sms) sms.href = smsUrl(message);
+        if (mail) mail.hidden = false;
+        if (sms) sms.hidden = false;
+        if (note) note.hidden = false;
+      }
+      async function shareLink(link) {
+        var text = "Sent you a secure file. I'll send the password separately.";
+        if (!navigator.share) return "fallback";
+        try {
+          var data = { title: "File Lock", text: text, url: link };
+          if (!navigator.canShare || navigator.canShare(data)) {
+            await navigator.share(data);
+            return "shared";
+          }
+        } catch (error) {
+          if (error && error.name === "AbortError") return "abort";
+        }
+        try {
+          var asText = { title: "File Lock", text: text + "\n" + link };
+          if (!navigator.canShare || navigator.canShare(asText)) {
+            await navigator.share(asText);
+            return "shared";
+          }
+        } catch (error) {
+          if (error && error.name === "AbortError") return "abort";
+        }
+        return "fallback";
+      }
+      async function shareSend() {
+        var page = pageAddress();
+        var plan = sharePlan(packed, page);
+        if (plan.kind === "link") {
+          var message = "Sent you a secure file. I'll send the password separately.\n" + plan.link;
+          var outcome = await shareLink(plan.link);
+          if (outcome === "shared") {
+            status.textContent = "Handed to the share sheet. Send the password separately.";
+            return;
+          }
+          if (outcome === "abort") return;
+          var copied = await copyText(plan.link);
+          revealDrafts(message);
+          openDraft(mailtoUrl(message));
+          status.textContent = copied
+            ? "Link copied. A mail draft is open, and the text draft is below. Send the password separately."
+            : "A mail draft is open with the link. Send the password separately.";
+          return;
+        }
+        var fileMessage = "Sent you a secure file. I'll send the password separately. This file has to be opened in a web browser. Save it, then open it in Safari or Chrome.";
+        var file = encFile();
+        if (navigator.share && navigator.canShare && canShareFile(navigator, file)) {
+          try {
+            await navigator.share({ files: [file], text: fileMessage });
+            status.textContent = "Handed to the share sheet. It has to be opened in a web browser. Send the password separately.";
+            return;
+          } catch (error) {
+            if (error && error.name === "AbortError") return;
+          }
+        }
+        saveBytes(new TextEncoder().encode(buildLockedHtml(packed)), encName || lockedFileName(chosen.name));
+        openDraft(mailtoUrl(fileMessage + "\n\nAttach the downloaded locked file."));
+        status.textContent = "The locked file was downloaded. Attach it and tell them to open it in Safari or Chrome.";
+      }
+      async function copyPayload(button) {
+        var plan = sharePlan(packed, pageAddress());
+        var text = plan.kind === "link" ? plan.link : password.value;
+        var ok = await copyText(text);
+        if (ok) {
+          flash(button, "Copied");
+          status.textContent = plan.kind === "link" ? "Copied the link. Send the password separately." : "Copied the password. Use Send for the file.";
+        } else {
+          status.textContent = "Copy failed. Use Send.";
+        }
+      }
+            async function copyPassword(button) {
+        var ok = await copyText(password.value);
+        if (ok) {
+          flash(button, "Copied");
+          status.textContent = "Password copied. Send it by another channel, not with the file.";
+        } else {
+          status.textContent = "Could not copy the password. Read it from the box and send it another way.";
+        }
+      }
+
+      document.getElementById("share").addEventListener("click", function () { shareSend(); });
+      document.getElementById("copy-file").addEventListener("click", function () { copyPayload(document.getElementById("copy-file")); });
+      document.getElementById("copy-pw").addEventListener("click", function () { copyPassword(document.getElementById("copy-pw")); });
+
+      document.getElementById("open-eye").addEventListener("click", function () {
+        var input = document.getElementById("open-password");
+        var showPw = input.type === "password";
+        input.type = showPw ? "text" : "password";
+        document.getElementById("open-eye").textContent = showPw ? "Hide" : "Show";
+      });
+      document.getElementById("open-form").addEventListener("submit", async function (event) {
+        event.preventDefault();
+        var openError = document.getElementById("open-error");
+        var openOk = document.getElementById("open-ok");
+        openError.textContent = "";
+        openOk.textContent = "";
+        var pw = document.getElementById("open-password").value;
+        if (!passwordOk(pw)) { openError.textContent = "Use at least 8 characters."; return; }
+        if (!received) { openError.textContent = "Open the link you were sent."; return; }
+        var button = document.getElementById("open-go");
+        button.disabled = true;
+        button.textContent = "Checking…";
+        try {
+          var opened = await openEncFile(received, pw);
+          await deliverOpened(opened);
+          openOk.textContent = "Saved " + safeDownloadName(opened.name) + ".";
+        } catch (error) {
+          openError.textContent = "That password does not match. Try again.";
+        } finally {
+          button.disabled = false;
+          button.textContent = "Unlock";
+        }
+      });
+
+      document.getElementById("back-btn").addEventListener("click", goBack);
+      var swipe = null;
+      document.addEventListener("touchstart", function (event) {
+        if (!window.matchMedia("(pointer: coarse)").matches) return;
+        if (event.touches.length !== 1) return;
+        var tag = event.target && event.target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA") return;
+        var touch = event.touches[0];
+        if (touch.clientX > 48) return;
+        swipe = { x: touch.clientX, y: touch.clientY, active: true };
+      }, { passive: true });
+      document.addEventListener("touchmove", function (event) {
+        if (!swipe || !swipe.active) return;
+        var touch = event.touches[0];
+        var dx = touch.clientX - swipe.x;
+        var dy = touch.clientY - swipe.y;
+        if (Math.abs(dy) > 28 && Math.abs(dy) > Math.abs(dx)) swipe.active = false;
+      }, { passive: true });
+      document.addEventListener("touchend", function (event) {
+        if (!swipe || !swipe.active) { swipe = null; return; }
+        var touch = event.changedTouches[0];
+        var start = { x: swipe.x, y: swipe.y };
+        swipe = null;
+        if (swipeShouldGoBack(start, { x: touch.clientX, y: touch.clientY }, "")) goBack();
+      }, { passive: true });
+      window.addEventListener("hashchange", render);
+      if (!location.hash || location.hash === "#") location.replace("#/");
+      render();
+    })();
+
+  </script>
+</body>
+</html>
