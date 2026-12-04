@@ -309,6 +309,11 @@
       <p class="status" id="open-ok" role="status"></p>
       <footer><button class="texty home" type="button">Home</button></footer>
     </section>
+    <section id="page-gone" hidden>
+      <h1>Unavailable.</h1>
+      <p class="lede">This file has already been opened or has expired. Ask the sender to send it again.</p>
+      <footer><button class="texty home" type="button">Home</button></footer>
+    </section>
     <section id="page-file" hidden>
       <h1 id="file-title"></h1>
       <p class="lede" id="file-size"></p>
@@ -332,6 +337,7 @@
           </svg>
         </button>
       </div>
+      <p class="hint" id="file-note" style="text-align:center;margin:0.9rem 0 0" hidden>This file has been deleted from the server. Download it now if you need it.</p>
       <p class="status" id="file-status" role="status"></p>
       <p class="status err" id="file-error" role="alert"></p>
       <footer><button class="texty home" type="button">Home</button></footer>
@@ -676,7 +682,7 @@ function gcm(key, iv, data, aad, decrypt) {
   function gcmDecrypt(key, iv, data, aad) {
     return gcm(key, iv, data, aad || new Uint8Array(0), true);
   }
-  return { pbkdf2: pbkdf2, gcmEncrypt: gcmEncrypt, gcmDecrypt: gcmDecrypt };
+  return { pbkdf2: pbkdf2, gcmEncrypt: gcmEncrypt, gcmDecrypt: gcmDecrypt, hmac: hmac, sha256: sha256 };
 }
 var pure = fileLockPure();
 function subtleOk() {
@@ -716,6 +722,18 @@ async function deriveRaw(password, salt, iterations, usePure) {
         }
       }
 
+      // One-time open token: HMAC of the derived key. The server stores only its hash, never the key or password.
+      async function authToken(key, usePure) {
+        var msg = textEncoder.encode("filelock/auth/v1");
+        var mac;
+        if (!usePure && subtleOk()) {
+          var hk = await crypto.subtle.importKey("raw", toArrayBuffer(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+          mac = new Uint8Array(await crypto.subtle.sign("HMAC", hk, toArrayBuffer(msg)));
+        } else {
+          mac = pure.hmac(key, msg);
+        }
+        return bytesToB64(mac).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      }
       function encodeFrame(iv, ct) {
         var frame = new Uint8Array(4 + iv.length + ct.length);
         new DataView(frame.buffer).setUint32(0, iv.length + ct.length, true);
@@ -747,6 +765,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
         var salt = randomBytes(16);
         var usePure = !!(options && options.forcePure) || !subtleOk();
         var key = await deriveRaw(normalized, salt, iterations, usePure);
+        if (options.onKey) options.onKey(key, usePure);
         var metaPlain = textEncoder.encode(JSON.stringify({ name: cleanName(name), type: cleanType(type) }));
         var metaEnc = await aesEncrypt(key, metaPlain, META_AAD, usePure);
         var frames = [];
@@ -801,7 +820,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
         if (salt.length !== 16) fail("format");
         var usePure = !!(options && options.forcePure) || !subtleOk();
         if (!Number.isInteger(header.kdf.iterations) || header.kdf.iterations < 1 || header.kdf.iterations > 5000000) fail("format");
-        var key = await deriveRaw(normalized, salt, header.kdf.iterations, usePure);
+        var key = (options && options.key) ? options.key : await deriveRaw(normalized, salt, header.kdf.iterations, usePure);
         var meta = await aesDecrypt(key, b64ToBytes(header.meta.iv), b64ToBytes(header.meta.ct), META_AAD, usePure);
         var parsed;
         try { parsed = JSON.parse(new TextDecoder().decode(meta)); } catch (error) { fail("format"); }
@@ -1080,6 +1099,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
       }
       function backTarget(path) {
         if (path === "/file") return "/open";
+        if (path === "/gone") return "/";
         if (path === "/send") return "/password";
         if (path === "/password") return "/drop";
         if (path === "/drop" || path === "/open") return "/";
@@ -1100,10 +1120,10 @@ async function deriveRaw(password, salt, iterations, usePure) {
         var m = /^#?k=([A-Za-z0-9_-]{22})$/.exec(String(hash || ""));
         return m ? m[1] : null;
       }
-      function uploadBlob(bytes, onProgress) {
+      function uploadBlob(bytes, token, onProgress) {
         return new Promise(function (resolve, reject) {
           var xhr = new XMLHttpRequest();
-          xhr.open("POST", STORE + "/");
+          xhr.open("POST", STORE + "/?t=" + encodeURIComponent(token));
           xhr.responseType = "text";
           xhr.timeout = 10 * 60 * 1000;
           xhr.upload.onprogress = function (event) { if (onProgress && event.lengthComputable) onProgress(event.loaded / event.total); };
@@ -1118,21 +1138,41 @@ async function deriveRaw(password, salt, iterations, usePure) {
           xhr.send(bytes);
         });
       }
-      function downloadBlob(id, onProgress) {
+      function fetchMeta(id) {
         return new Promise(function (resolve, reject) {
           var xhr = new XMLHttpRequest();
-          xhr.open("GET", STORE + "/" + id);
+          xhr.open("GET", STORE + "/" + id + "/meta");
+          xhr.responseType = "text";
+          xhr.timeout = 30000;
+          xhr.onerror = xhr.ontimeout = function () { var e = new Error("network"); e.code = "network"; reject(e); };
+          xhr.onload = function () {
+            if (xhr.status === 404) { var g = new Error("gone"); g.code = "gone"; reject(g); return; }
+            try {
+              var data = JSON.parse(xhr.responseText);
+              if (xhr.status === 200 && data && typeof data.salt === "string" && Number.isInteger(data.iterations) && data.iterations >= 1 && data.iterations <= 5000000) { resolve(data); return; }
+            } catch (error) { /* fall through */ }
+            var n = new Error("network"); n.code = "network"; reject(n);
+          };
+          xhr.send();
+        });
+      }
+      // Hands over the ciphertext exactly once, and only for the right token. The server deletes it in the same step.
+      function openBlob(id, token, onProgress) {
+        return new Promise(function (resolve, reject) {
+          var xhr = new XMLHttpRequest();
+          xhr.open("POST", STORE + "/" + id + "/open");
           xhr.responseType = "arraybuffer";
           xhr.timeout = 10 * 60 * 1000;
           xhr.onprogress = function (event) { if (onProgress && event.lengthComputable) onProgress(event.loaded / event.total); };
           xhr.onerror = xhr.ontimeout = function () { var e = new Error("network"); e.code = "network"; reject(e); };
           xhr.onload = function () {
             if (xhr.status === 200) { resolve(new Uint8Array(xhr.response)); return; }
-            var e = new Error(xhr.status === 404 ? "expired" : "network");
-            e.code = e.message;
+            var code = xhr.status === 403 ? "auth" : xhr.status === 429 ? "wait" : xhr.status === 404 ? "gone" : "network";
+            var e = new Error(code);
+            e.code = code;
             reject(e);
           };
-          xhr.send();
+          xhr.send(token);
         });
       }
 
@@ -1161,6 +1201,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
         shareLinkFor: shareLinkFor,
         sharePlan: sharePlan,
         buildLockedHtml: buildLockedHtml,
+        authToken: authToken,
         formatSize: formatSize,
         fileKind: fileKind
       };
@@ -1182,7 +1223,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
       var openFile = null;
       var password = document.getElementById("password");
       var status = document.getElementById("action-status");
-      var pages = ["page-home", "page-drop", "page-password", "page-send", "page-open", "page-file"];
+      var pages = ["page-home", "page-drop", "page-password", "page-send", "page-open", "page-file", "page-gone"];
       var unlocked = null;
       var fileUrl = null;
       var viewerOpen = false;
@@ -1281,7 +1322,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
         var type = unlocked.type || "application/octet-stream";
         return new File([unlocked.bytes], name, { type: type });
       }
-      function showUnlocked(opened) {
+      function showUnlocked(opened, deleted) {
         unlocked = {
           bytes: opened.bytes,
           name: safeDownloadName(opened.name),
@@ -1293,6 +1334,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
         document.getElementById("file-size").textContent = formatSize(unlocked.bytes);
         document.getElementById("file-status").textContent = "";
         document.getElementById("file-error").textContent = "";
+        document.getElementById("file-note").hidden = !deleted;
         clearPreview();
         var thumb = document.getElementById("file-thumb");
         if (fileKind(unlocked.name, unlocked.type) === "image") {
@@ -1443,7 +1485,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
           received = null;
           if (hint) hint.textContent = "Use the one time password you were given to unlock the file.";
           show("/open");
-          loadRemote(rid, false);
+          loadMeta(rid);
           return;
         }
         remote = null;
@@ -1533,15 +1575,17 @@ async function deriveRaw(password, salt, iterations, usePure) {
         try {
           pwStatus.textContent = "Locking…";
           var plain = new Uint8Array(await chosen.arrayBuffer());
-          packed = await sealToEnc(plain, chosen.name, chosen.type, password.value);
+          var derived = null;
+          packed = await sealToEnc(plain, chosen.name, chosen.type, password.value, { onKey: function (k, pure) { derived = { key: k, pure: pure }; } });
           var page = pageAddress();
-          var plan = sharePlan(packed, page);
+          var plan = { kind: "file", link: null };
           encName = lockedFileName(chosen.name);
-          if (plan.kind !== "link" && isHostedAddress(page)) {
+          if (isHostedAddress(page)) {
             pwStatus.textContent = "Sending… 0%";
             var id;
             try {
-              id = await uploadBlob(packed, function (f) { pwStatus.textContent = "Sending… " + pct(f); });
+              var sendToken = await authToken(derived.key, derived.pure);
+              id = await uploadBlob(packed, sendToken, function (f) { pwStatus.textContent = "Sending… " + pct(f); });
             } catch (uploadError) {
               packed = null;
               pwStatus.textContent = "";
@@ -1556,7 +1600,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
           if (plan.kind === "link") {
             document.getElementById("send-name").textContent = "Link ready.";
             note.hidden = !remoteLink;
-            note.textContent = "The link works for 7 days.";
+            note.textContent = "This link works one time only. It expires in 7 days if it isn't opened.";
           } else {
             document.getElementById("send-name").textContent = encName;
             note.hidden = false;
@@ -1577,47 +1621,31 @@ async function deriveRaw(password, salt, iterations, usePure) {
         }
       });
 
-      // Fetch the stored ciphertext for a #k=<id> link. Returns true once it is loaded.
-      async function loadRemote(id, userTap) {
-        var openError = document.getElementById("open-error");
-        var openOk = document.getElementById("open-ok");
-        var button = document.getElementById("open-go");
+      function showGone() {
+        document.getElementById("open-error").textContent = "";
+        document.getElementById("open-ok").textContent = "";
+        show("/gone");
+      }
+      // Ask the vault whether a #k=<id> link is still good. Nothing is burned by this call.
+      function loadMeta(id) {
         if (remote && remote.id === id) {
-          if (remote.expired) { openError.textContent = "This file has expired."; button.disabled = true; return false; }
-          if (remote.loading) return remote.loading;
-          if (received) return true;
-        } else {
-          remote = { id: id, loading: null, expired: false };
-          button.disabled = false;
-          openError.textContent = "";
-          openOk.textContent = "";
+          if (remote.gone) showGone();
+          return remote.promise;
         }
-        var state = remote;
+        var openError = document.getElementById("open-error");
+        var state = { id: id, meta: null, gone: false, promise: null };
+        remote = state;
         openError.textContent = "";
-        openOk.textContent = "Opening… 0%";
-        state.loading = (async function () {
-          try {
-            var bytes = await downloadBlob(id, function (f) { if (remote === state) openOk.textContent = "Opening… " + pct(f); });
-            if (remote !== state) return false;
-            received = bytes;
-            openOk.textContent = "";
-            return true;
-          } catch (error) {
-            if (remote !== state) return false;
-            openOk.textContent = "";
-            if (error && error.code === "expired") {
-              state.expired = true;
-              button.disabled = true;
-              openError.textContent = "This file has expired.";
-            } else {
-              openError.textContent = "The file could not be opened. Check your connection and try again.";
-            }
-            return false;
-          } finally {
-            state.loading = null;
-          }
-        })();
-        return state.loading;
+        document.getElementById("open-ok").textContent = "";
+        document.getElementById("open-go").disabled = false;
+        state.promise = fetchMeta(id).then(function (meta) {
+          if (remote === state) state.meta = meta;
+        }, function (error) {
+          if (remote !== state) return;
+          if (error && error.code === "gone") { state.gone = true; showGone(); }
+          else openError.textContent = "The file could not be opened. Check your connection and try again.";
+        });
+        return state.promise;
       }
       function revealDrafts(message) {
         var mail = document.getElementById("mail-fallback");
@@ -1726,21 +1754,51 @@ async function deriveRaw(password, salt, iterations, usePure) {
         if (!passwordOk(pw)) { openError.textContent = "Use at least 8 characters."; return; }
         var button = document.getElementById("open-go");
         button.disabled = true;
-        if (!received && remote) {
-          button.textContent = "Opening…";
-          var got = await loadRemote(remote.id, true);
-          if (!got) { button.disabled = false; button.textContent = "Unlock"; return; }
-        }
-        if (!received) { button.disabled = false; button.textContent = "Unlock"; openError.textContent = "Open the link you were sent."; return; }
         button.textContent = "Checking…";
         try {
-          var opened = await openEncFile(received, pw);
-          openOk.textContent = "";
-          showUnlocked(opened);
-        } catch (error) {
-          openError.textContent = "That password does not match. Try again.";
+          if (remote) {
+            if (remote.gone) { showGone(); return; }
+            if (!remote.meta) {
+              var retryId = remote.id;
+              remote = null;
+              await loadMeta(retryId);
+              if (!remote || remote.gone || !remote.meta) return;
+            }
+            var pure = !subtleOk();
+            var key = await deriveRaw(normalizePassword(pw), b64ToBytes(remote.meta.salt), remote.meta.iterations, pure);
+            var token = await authToken(key, pure);
+            var bytes;
+            button.textContent = "Opening…";
+            openOk.textContent = "Opening… 0%";
+            try {
+              bytes = await openBlob(remote.id, token, function (f) { openOk.textContent = "Opening… " + pct(f); });
+            } catch (error) {
+              openOk.textContent = "";
+              if (error && error.code === "auth") openError.textContent = "That password does not match. Try again.";
+              else if (error && error.code === "wait") openError.textContent = "Too many tries. Wait a moment and try again.";
+              else if (error && error.code === "gone") { remote.gone = true; showGone(); }
+              else openError.textContent = "The file could not be opened. Check your connection and try again.";
+              return;
+            }
+            openOk.textContent = "";
+            try {
+              var fromVault = await openEncFile(bytes, pw, { key: key });
+              showUnlocked(fromVault, true);
+            } catch (error) {
+              openError.textContent = "The file could not be opened. It has already been deleted from the server.";
+            }
+            return;
+          }
+          if (!received) { openError.textContent = "Open the link you were sent."; return; }
+          try {
+            var opened = await openEncFile(received, pw);
+            openOk.textContent = "";
+            showUnlocked(opened, false);
+          } catch (error) {
+            openError.textContent = "That password does not match. Try again.";
+          }
         } finally {
-          button.disabled = !!(remote && remote.expired);
+          button.disabled = false;
           button.textContent = "Unlock";
         }
       });
