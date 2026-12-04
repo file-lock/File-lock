@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; connect-src https://filelock.compasspest.workers.dev">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; frame-src blob:; connect-src https://filelock.compasspest.workers.dev">
   <title>File Lock</title>
   <style>
     :root { color-scheme: dark; --bg: #000; --ink: #fff; --muted: #8a8f98; --line: #2a2a2a; --fill: #111; }
@@ -65,6 +65,79 @@
     .err { color: #ff8d8d; }
     .note { background: #141414; border: 1px solid var(--line); color: #fff; border-radius: 1rem; padding: 0.9rem 1rem; margin: 0 0 1.2rem; line-height: 1.45; font-size: 0.98rem; }
     footer { margin-top: auto; padding-top: 2.5rem; }
+    #page-file h1 { font-size: clamp(1.8rem, 8vw, 3.1rem); word-break: break-word; }
+    .thumb {
+      display: block;
+      width: 100%;
+      max-height: 16rem;
+      object-fit: contain;
+      border-radius: 1rem;
+      border: 1px solid var(--line);
+      background: var(--fill);
+      margin: 0 0 1.4rem;
+    }
+    #file-preview { margin: 1.2rem 0 0; }
+    #file-preview img, #file-preview video, #file-preview iframe {
+      display: block;
+      width: 100%;
+      max-height: 22rem;
+      border: 0;
+      border-radius: 1rem;
+      background: var(--fill);
+    }
+    #file-preview audio { width: 100%; }
+    #file-preview pre {
+      margin: 0;
+      max-height: 22rem;
+      overflow: auto;
+      padding: 0.9rem 1rem;
+      border: 1px solid var(--line);
+      border-radius: 1rem;
+      background: var(--fill);
+      font: 0.92rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .icon-row { display: flex; justify-content: center; gap: 1.1rem; margin: 0.2rem 0 0.4rem; }
+    .icon-btn {
+      position: relative;
+      width: 4.25rem;
+      height: 4.25rem;
+      min-height: 4.25rem;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      background: #fff;
+      color: #000;
+      border: 0;
+      border-radius: 999px;
+    }
+    .icon-btn svg { width: 1.85rem; height: 1.85rem; }
+    .icon-btn[data-tip]::after {
+      content: attr(data-tip);
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 0.55rem);
+      transform: translateX(-50%);
+      background: #1a1a1a;
+      color: #fff;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 0.28rem 0.7rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.12s ease;
+    }
+    .icon-btn[data-tip]:hover::after,
+    .icon-btn[data-tip]:focus::after,
+    .icon-btn[data-tip]:focus-visible::after { opacity: 1; }
+    @media (hover: none), (pointer: coarse) {
+      .icon-btn[data-tip]::after { display: none; }
+    }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -143,6 +216,34 @@
       </form>
       <p class="status err" id="open-error" role="alert"></p>
       <p class="status" id="open-ok" role="status"></p>
+      <footer><button class="texty home" type="button">Home</button></footer>
+    </section>
+    <section id="page-file" hidden>
+      <h1 id="file-title"></h1>
+      <p class="lede" id="file-size"></p>
+      <img class="thumb" id="file-thumb" alt="" hidden>
+      <div class="icon-row">
+        <button class="icon-btn" id="file-view" type="button" data-tip="View" title="View" aria-label="View">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2.5 12s3.5-7 9.5-7 9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"></path>
+            <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2.4"></circle>
+          </svg>
+        </button>
+        <button class="icon-btn" id="file-download" type="button" data-tip="Download" title="Download" aria-label="Download">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 4v12m0 0-5-5m5 5 5-5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+        </button>
+        <button class="icon-btn" id="file-share" type="button" data-tip="Share" title="Share" aria-label="Share">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3.2" y="5.2" width="17.6" height="13.6" rx="2" fill="none" stroke="currentColor" stroke-width="2.4"></rect>
+            <path d="m4.2 7.2 7.8 6 7.8-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+        </button>
+      </div>
+      <div id="file-preview" hidden></div>
+      <p class="status" id="file-status" role="status"></p>
+      <p class="status err" id="file-error" role="alert"></p>
       <footer><button class="texty home" type="button">Home</button></footer>
     </section>
   </main>
@@ -866,6 +967,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
         }
       }
       function backTarget(path) {
+        if (path === "/file") return "/open";
         if (path === "/send") return "/password";
         if (path === "/password") return "/drop";
         if (path === "/drop" || path === "/open") return "/";
@@ -946,7 +1048,9 @@ async function deriveRaw(password, salt, iterations, usePure) {
         lockedFileName: lockedFileName,
         shareLinkFor: shareLinkFor,
         sharePlan: sharePlan,
-        buildLockedHtml: buildLockedHtml
+        buildLockedHtml: buildLockedHtml,
+        formatSize: formatSize,
+        fileKind: fileKind
       };
 
       if (typeof document === "undefined") return;
@@ -966,7 +1070,9 @@ async function deriveRaw(password, salt, iterations, usePure) {
       var openFile = null;
       var password = document.getElementById("password");
       var status = document.getElementById("action-status");
-      var pages = ["page-home", "page-drop", "page-password", "page-send", "page-open"];
+      var pages = ["page-home", "page-drop", "page-password", "page-send", "page-open", "page-file"];
+      var unlocked = null;
+      var fileUrl = null;
 
       function currentPlan() {
         if (remoteLink) return { kind: "link", link: remoteLink };
@@ -976,22 +1082,127 @@ async function deriveRaw(password, salt, iterations, usePure) {
       function encFile() {
         return new File([buildLockedHtml(packed)], encName, { type: "text/html" });
       }
-      async function deliverOpened(opened) {
-        var name = safeDownloadName(opened.name);
-        var type = opened.type || "application/octet-stream";
-        var mobile = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-        if (mobile && typeof File === "function" && navigator.share && navigator.canShare) {
+      function formatSize(bytes) {
+        var n = bytes == null ? 0 : bytes.length != null ? bytes.length : Number(bytes) || 0;
+        if (n === 1) return "1 byte";
+        if (n < 1024) return n + " bytes";
+        if (n < 1024 * 1024) {
+          var kb = n / 1024;
+          return (kb < 10 ? kb.toFixed(1) : String(Math.round(kb))) + " KB";
+        }
+        var mb = n / (1024 * 1024);
+        return (mb < 10 ? mb.toFixed(1) : String(Math.round(mb))) + " MB";
+      }
+      function fileKind(name, type) {
+        var t = String(type || "").toLowerCase();
+        var ext = (String(name || "").split(".").pop() || "").toLowerCase();
+        if (t.indexOf("image/") === 0 || /^(png|jpe?g|gif|webp|bmp)$/.test(ext)) return "image";
+        if (t === "application/pdf" || ext === "pdf") return "pdf";
+        if (t.indexOf("video/") === 0 || /^(mp4|webm|mov|m4v)$/.test(ext)) return "video";
+        if (t.indexOf("audio/") === 0 || /^(mp3|wav|m4a|ogg|aac)$/.test(ext)) return "audio";
+        if (t.indexOf("text/") === 0 || t === "application/json" || t === "application/xml" || t === "application/javascript" || /^(txt|md|csv|json|xml|log|js|css|html)$/.test(ext)) return "text";
+        return "other";
+      }
+      function revokeFileUrl() {
+        if (fileUrl) { URL.revokeObjectURL(fileUrl); fileUrl = null; }
+      }
+      function clearPreview() {
+        var box = document.getElementById("file-preview");
+        box.hidden = true;
+        box.replaceChildren();
+      }
+      function unlockedFile() {
+        var name = safeDownloadName(unlocked.name);
+        var type = unlocked.type || "application/octet-stream";
+        return new File([unlocked.bytes], name, { type: type });
+      }
+      function showUnlocked(opened) {
+        unlocked = {
+          bytes: opened.bytes,
+          name: safeDownloadName(opened.name),
+          type: opened.type || ""
+        };
+        revokeFileUrl();
+        fileUrl = URL.createObjectURL(new Blob([unlocked.bytes], { type: unlocked.type || "application/octet-stream" }));
+        document.getElementById("file-title").textContent = unlocked.name;
+        document.getElementById("file-size").textContent = formatSize(unlocked.bytes);
+        document.getElementById("file-status").textContent = "";
+        document.getElementById("file-error").textContent = "";
+        clearPreview();
+        var thumb = document.getElementById("file-thumb");
+        if (fileKind(unlocked.name, unlocked.type) === "image") {
+          thumb.src = fileUrl;
+          thumb.alt = unlocked.name;
+          thumb.hidden = false;
+        } else {
+          thumb.removeAttribute("src");
+          thumb.alt = "";
+          thumb.hidden = true;
+        }
+        go("/file");
+      }
+      function viewUnlocked() {
+        if (!unlocked) return;
+        var status = document.getElementById("file-status");
+        var err = document.getElementById("file-error");
+        status.textContent = "";
+        err.textContent = "";
+        var kind = fileKind(unlocked.name, unlocked.type);
+        var box = document.getElementById("file-preview");
+        box.replaceChildren();
+        if (kind === "other") {
+          box.hidden = true;
+          status.textContent = "This file can't be shown here. Use Download.";
+          return;
+        }
+        var node;
+        if (kind === "image") {
+          node = document.createElement("img");
+          node.src = fileUrl;
+          node.alt = unlocked.name;
+        } else if (kind === "video") {
+          node = document.createElement("video");
+          node.src = fileUrl;
+          node.controls = true;
+          node.playsInline = true;
+        } else if (kind === "audio") {
+          node = document.createElement("audio");
+          node.src = fileUrl;
+          node.controls = true;
+        } else if (kind === "pdf") {
+          node = document.createElement("iframe");
+          node.src = fileUrl;
+          node.title = unlocked.name;
+        } else if (kind === "text") {
+          var limit = 512 * 1024;
+          var slice = unlocked.bytes.length > limit ? unlocked.bytes.subarray(0, limit) : unlocked.bytes;
+          node = document.createElement("pre");
+          node.textContent = new TextDecoder("utf-8", { fatal: false }).decode(slice);
+          if (unlocked.bytes.length > limit) status.textContent = "Showing the first 512 KB.";
+        }
+        if (!node) {
+          status.textContent = "This file can't be shown here. Use Download.";
+          return;
+        }
+        box.appendChild(node);
+        box.hidden = false;
+      }
+      async function shareUnlocked() {
+        if (!unlocked) return;
+        var status = document.getElementById("file-status");
+        status.textContent = "";
+        document.getElementById("file-error").textContent = "";
+        var file = unlockedFile();
+        if (navigator.share && navigator.canShare && canShareFile(navigator, file)) {
           try {
-            var file = new File([opened.bytes], name, { type: type });
-            if (navigator.canShare({ files: [file] })) {
-              await navigator.share({ files: [file] });
-              return;
-            }
+            await navigator.share({ files: [file] });
+            return;
           } catch (error) {
             if (error && error.name === "AbortError") return;
           }
         }
-        saveBytes(opened.bytes, name);
+        saveBytes(unlocked.bytes, unlocked.name);
+        status.textContent = "Sharing is not available here. The file was downloaded instead.";
       }
       function saveBytes(bytes, filename) {
         var url = URL.createObjectURL(new Blob([bytes]));
@@ -1035,7 +1246,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
         var hash = (location.hash || "").replace(/^#/, "");
         if (hash.indexOf("FILELOCK:1:") === 0 || hash.indexOf("SEALEDROP:1:") === 0 || linkId(hash)) return "/open";
         if (hash === "" || hash === "/" || hash === "/home") return "/";
-        if (hash === "/drop" || hash === "/password" || hash === "/send" || hash === "/open") return hash;
+        if (hash === "/drop" || hash === "/password" || hash === "/send" || hash === "/open" || hash === "/file") return hash;
         return "/";
       }
       function show(path) {
@@ -1066,10 +1277,10 @@ async function deriveRaw(password, salt, iterations, usePure) {
           show("/open");
           return;
         }
-        if (pathOf() !== "/open") received = null;
-        if (hint && pathOf() === "/open") hint.textContent = "Use the one time password you were given to unlock the file.";
         var path = pathOf();
-        if ((path === "/password" && !chosen) || (path === "/send" && !packed)) {
+        if (path !== "/open" && path !== "/file") received = null;
+        if (hint && path === "/open") hint.textContent = "Use the one time password you were given to unlock the file.";
+        if ((path === "/password" && !chosen) || (path === "/send" && !packed) || (path === "/file" && !unlocked)) {
           if (location.hash !== "#/") location.replace("#/");
           else show("/");
           return;
@@ -1346,8 +1557,8 @@ async function deriveRaw(password, salt, iterations, usePure) {
         button.textContent = "Checking…";
         try {
           var opened = await openEncFile(received, pw);
-          await deliverOpened(opened);
-          openOk.textContent = "Saved " + safeDownloadName(opened.name) + ".";
+          openOk.textContent = "";
+          showUnlocked(opened);
         } catch (error) {
           openError.textContent = "That password does not match. Try again.";
         } finally {
@@ -1356,6 +1567,13 @@ async function deriveRaw(password, salt, iterations, usePure) {
         }
       });
 
+      document.getElementById("file-view").addEventListener("click", function () { viewUnlocked(); });
+      document.getElementById("file-download").addEventListener("click", function () {
+        if (!unlocked) return;
+        document.getElementById("file-status").textContent = "";
+        saveBytes(unlocked.bytes, unlocked.name);
+      });
+      document.getElementById("file-share").addEventListener("click", function () { shareUnlocked(); });
       document.getElementById("back-btn").addEventListener("click", goBack);
       var swipe = null;
       document.addEventListener("touchstart", function (event) {
