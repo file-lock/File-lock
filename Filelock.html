@@ -76,27 +76,118 @@
       background: var(--fill);
       margin: 0 0 1.4rem;
     }
-    #file-preview { margin: 1.2rem 0 0; }
-    #file-preview img, #file-preview video, #file-preview iframe {
-      display: block;
-      width: 100%;
-      max-height: 22rem;
-      border: 0;
-      border-radius: 1rem;
-      background: var(--fill);
+    #viewer {
+      position: fixed;
+      inset: 0;
+      width: 100dvw;
+      max-width: 100%;
+      height: 100dvh;
+      background: #000;
+      z-index: 80;
+      display: flex;
+      flex-direction: column;
     }
-    #file-preview audio { width: 100%; }
-    #file-preview pre {
-      margin: 0;
-      max-height: 22rem;
-      overflow: auto;
-      padding: 0.9rem 1rem;
+    html.viewer-open, body.viewer-open { overflow: hidden; height: 100%; }
+    .viewer-bar {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: max(0.55rem, env(safe-area-inset-top)) max(0.55rem, env(safe-area-inset-right)) 0.45rem max(0.55rem, env(safe-area-inset-left));
+      pointer-events: none;
+    }
+    .viewer-bar button {
+      pointer-events: auto;
+      width: 3rem;
+      height: 3rem;
+      min-height: 3rem;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      background: transparent;
+      color: #fff;
+      border: 0;
+      border-radius: 999px;
+    }
+    .viewer-bar button svg { width: 1.7rem; height: 1.7rem; }
+    .viewer-menu {
+      position: absolute;
+      top: calc(max(0.55rem, env(safe-area-inset-top)) + 3.15rem);
+      right: max(0.55rem, env(safe-area-inset-right));
+      z-index: 3;
+      min-width: 10.5rem;
+      background: #1a1a1a;
       border: 1px solid var(--line);
       border-radius: 1rem;
-      background: var(--fill);
-      font: 0.92rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      padding: 0.3rem;
+    }
+    .viewer-menu button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      color: #fff;
+      border: 0;
+      border-radius: 0.75rem;
+      min-height: 2.8rem;
+      padding: 0 0.9rem;
+      font: 650 1rem/1 inherit;
+      letter-spacing: -0.03em;
+    }
+    .viewer-stage {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      padding: max(3.6rem, calc(env(safe-area-inset-top) + 3.1rem)) max(0.5rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.5rem, env(safe-area-inset-left));
+    }
+    .viewer-stage img, .viewer-stage video {
+      display: block;
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      background: transparent;
+    }
+    .viewer-stage iframe, .viewer-stage embed {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #fff;
+    }
+    .viewer-stage audio { width: min(36rem, 100%); }
+    .viewer-stage pre {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: auto;
+      box-sizing: border-box;
+      padding: 0.2rem 0.8rem 1rem;
+      border: 0;
+      background: transparent;
+      color: #fff;
+      font: 0.95rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       white-space: pre-wrap;
       word-break: break-word;
+    }
+    .viewer-status {
+      position: absolute;
+      left: max(1rem, env(safe-area-inset-left));
+      right: max(1rem, env(safe-area-inset-right));
+      bottom: max(0.8rem, env(safe-area-inset-bottom));
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+      text-align: center;
+      pointer-events: none;
     }
     .icon-row { display: flex; justify-content: center; gap: 1.1rem; margin: 0.2rem 0 0.4rem; }
     .icon-btn {
@@ -241,12 +332,33 @@
           </svg>
         </button>
       </div>
-      <div id="file-preview" hidden></div>
       <p class="status" id="file-status" role="status"></p>
       <p class="status err" id="file-error" role="alert"></p>
       <footer><button class="texty home" type="button">Home</button></footer>
     </section>
   </main>
+  <div id="viewer" hidden role="dialog" aria-modal="true" aria-label="View">
+    <div class="viewer-bar">
+      <button id="viewer-close" type="button" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path>
+        </svg>
+      </button>
+      <button id="viewer-more" type="button" aria-label="More" aria-haspopup="menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="6" r="1.7" fill="currentColor"></circle>
+          <circle cx="12" cy="12" r="1.7" fill="currentColor"></circle>
+          <circle cx="12" cy="18" r="1.7" fill="currentColor"></circle>
+        </svg>
+      </button>
+    </div>
+    <div class="viewer-menu" id="viewer-menu" hidden role="menu">
+      <button type="button" id="viewer-download" role="menuitem">Download</button>
+      <button type="button" id="viewer-share" role="menuitem">Share</button>
+    </div>
+    <div class="viewer-stage" id="viewer-stage"></div>
+    <p class="viewer-status" id="viewer-status" role="status"></p>
+  </div>
   <script>
     (function () {
       var ITERATIONS = 600000;
@@ -1073,6 +1185,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
       var pages = ["page-home", "page-drop", "page-password", "page-send", "page-open", "page-file"];
       var unlocked = null;
       var fileUrl = null;
+      var viewerOpen = false;
 
       function currentPlan() {
         if (remoteLink) return { kind: "link", link: remoteLink };
@@ -1106,10 +1219,62 @@ async function deriveRaw(password, salt, iterations, usePure) {
       function revokeFileUrl() {
         if (fileUrl) { URL.revokeObjectURL(fileUrl); fileUrl = null; }
       }
+      function setFileStatus(message) {
+        var fileStatus = document.getElementById("file-status");
+        var viewerStatus = document.getElementById("viewer-status");
+        if (fileStatus) fileStatus.textContent = viewerOpen ? "" : (message || "");
+        if (viewerStatus) viewerStatus.textContent = viewerOpen ? (message || "") : "";
+      }
+      function closeViewerMenu() {
+        var menu = document.getElementById("viewer-menu");
+        var more = document.getElementById("viewer-more");
+        if (menu) menu.hidden = true;
+        if (more) more.setAttribute("aria-expanded", "false");
+      }
+      function exitViewerFullscreen() {
+        var doc = document;
+        var full = doc.fullscreenElement || doc.webkitFullscreenElement;
+        if (!full) return;
+        var exit = doc.exitFullscreen || doc.webkitExitFullscreen;
+        if (!exit) return;
+        try {
+          var pending = exit.call(doc);
+          if (pending && pending.catch) pending.catch(function () {});
+        } catch (error) { /* Safari may refuse */ }
+      }
+      function tryEnterViewerFullscreen() {
+        var el = document.getElementById("viewer");
+        if (!el) return;
+        var req = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (!req) return;
+        try {
+          var pending = req.call(el);
+          if (pending && pending.catch) pending.catch(function () {});
+        } catch (error) { /* iPhone Safari has no Fullscreen API for this */ }
+      }
+      function closeViewer(fromHistory) {
+        if (!viewerOpen) return;
+        viewerOpen = false;
+        closeViewerMenu();
+        exitViewerFullscreen();
+        document.documentElement.classList.remove("viewer-open");
+        document.body.classList.remove("viewer-open");
+        var viewer = document.getElementById("viewer");
+        var stage = document.getElementById("viewer-stage");
+        if (stage) stage.replaceChildren();
+        if (viewer) viewer.hidden = true;
+        var status = document.getElementById("viewer-status");
+        if (status) status.textContent = "";
+        var hash = (location.hash || "").replace(/^#/, "");
+        if (!fromHistory && hash === "/file/view") {
+          if (history.length > 1) history.back();
+          else location.hash = "#/file";
+        }
+      }
       function clearPreview() {
-        var box = document.getElementById("file-preview");
-        box.hidden = true;
-        box.replaceChildren();
+        closeViewer(true);
+        var hash = (location.hash || "").replace(/^#/, "");
+        if (hash === "/file/view") location.replace("#/file");
       }
       function unlockedFile() {
         var name = safeDownloadName(unlocked.name);
@@ -1143,18 +1308,23 @@ async function deriveRaw(password, salt, iterations, usePure) {
       }
       function viewUnlocked() {
         if (!unlocked) return;
-        var status = document.getElementById("file-status");
         var err = document.getElementById("file-error");
-        status.textContent = "";
-        err.textContent = "";
+        if (err) err.textContent = "";
         var kind = fileKind(unlocked.name, unlocked.type);
-        var box = document.getElementById("file-preview");
-        box.replaceChildren();
         if (kind === "other") {
-          box.hidden = true;
-          status.textContent = "This file can't be shown here. Use Download.";
+          closeViewer(true);
+          setFileStatus("This file can't be shown here. Use Download.");
           return;
         }
+        var stage = document.getElementById("viewer-stage");
+        var viewer = document.getElementById("viewer");
+        stage.replaceChildren();
+        viewer.hidden = false;
+        viewerOpen = true;
+        document.documentElement.classList.add("viewer-open");
+        document.body.classList.add("viewer-open");
+        closeViewerMenu();
+        setFileStatus("");
         var node;
         if (kind === "image") {
           node = document.createElement("img");
@@ -1178,20 +1348,25 @@ async function deriveRaw(password, salt, iterations, usePure) {
           var slice = unlocked.bytes.length > limit ? unlocked.bytes.subarray(0, limit) : unlocked.bytes;
           node = document.createElement("pre");
           node.textContent = new TextDecoder("utf-8", { fatal: false }).decode(slice);
-          if (unlocked.bytes.length > limit) status.textContent = "Showing the first 512 KB.";
+          if (unlocked.bytes.length > limit) setFileStatus("Showing the first 512 KB.");
         }
         if (!node) {
-          status.textContent = "This file can't be shown here. Use Download.";
+          setFileStatus("This file can't be shown here. Use Download.");
           return;
         }
-        box.appendChild(node);
-        box.hidden = false;
+        stage.appendChild(node);
+        if ((location.hash || "").replace(/^#/, "") !== "/file/view") {
+          try { history.pushState({ filelockViewer: true }, "", "#/file/view"); }
+          catch (error) { location.hash = "#/file/view"; }
+        }
+        tryEnterViewerFullscreen();
+        var closeBtn = document.getElementById("viewer-close");
+        if (closeBtn) closeBtn.focus();
       }
       async function shareUnlocked() {
         if (!unlocked) return;
-        var status = document.getElementById("file-status");
-        status.textContent = "";
         document.getElementById("file-error").textContent = "";
+        setFileStatus("");
         var file = unlockedFile();
         if (navigator.share && navigator.canShare && canShareFile(navigator, file)) {
           try {
@@ -1202,7 +1377,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
           }
         }
         saveBytes(unlocked.bytes, unlocked.name);
-        status.textContent = "Sharing is not available here. The file was downloaded instead.";
+        setFileStatus("Sharing is not available here. The file was downloaded instead.");
       }
       function saveBytes(bytes, filename) {
         var url = URL.createObjectURL(new Blob([bytes]));
@@ -1246,7 +1421,8 @@ async function deriveRaw(password, salt, iterations, usePure) {
         var hash = (location.hash || "").replace(/^#/, "");
         if (hash.indexOf("FILELOCK:1:") === 0 || hash.indexOf("SEALEDROP:1:") === 0 || linkId(hash)) return "/open";
         if (hash === "" || hash === "/" || hash === "/home") return "/";
-        if (hash === "/drop" || hash === "/password" || hash === "/send" || hash === "/open" || hash === "/file") return hash;
+        if (hash === "/file" || hash === "/file/view") return "/file";
+        if (hash === "/drop" || hash === "/password" || hash === "/send" || hash === "/open") return hash;
         return "/";
       }
       function show(path) {
@@ -1278,6 +1454,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
           return;
         }
         var path = pathOf();
+        if (viewerOpen && (location.hash || "").replace(/^#/, "") !== "/file/view") closeViewer(true);
         if (path !== "/open" && path !== "/file") received = null;
         if (hint && path === "/open") hint.textContent = "Use the one time password you were given to unlock the file.";
         if ((path === "/password" && !chosen) || (path === "/send" && !packed) || (path === "/file" && !unlocked)) {
@@ -1289,6 +1466,7 @@ async function deriveRaw(password, salt, iterations, usePure) {
       }
       function go(path) { location.hash = "#" + path; }
       function goBack() {
+        if (viewerOpen) { closeViewer(); return; }
         var path = pathOf();
         var target = backTarget(path);
         if (target) {
@@ -1570,10 +1748,44 @@ async function deriveRaw(password, salt, iterations, usePure) {
       document.getElementById("file-view").addEventListener("click", function () { viewUnlocked(); });
       document.getElementById("file-download").addEventListener("click", function () {
         if (!unlocked) return;
-        document.getElementById("file-status").textContent = "";
+        setFileStatus("");
         saveBytes(unlocked.bytes, unlocked.name);
       });
       document.getElementById("file-share").addEventListener("click", function () { shareUnlocked(); });
+      document.getElementById("viewer-close").addEventListener("click", function () { closeViewer(); });
+      document.getElementById("viewer-more").addEventListener("click", function (event) {
+        event.stopPropagation();
+        var menu = document.getElementById("viewer-menu");
+        var more = document.getElementById("viewer-more");
+        var open = menu.hidden;
+        menu.hidden = !open;
+        more.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      document.getElementById("viewer-download").addEventListener("click", function () {
+        if (!unlocked) return;
+        closeViewerMenu();
+        setFileStatus("");
+        saveBytes(unlocked.bytes, unlocked.name);
+      });
+      document.getElementById("viewer-share").addEventListener("click", function () {
+        closeViewerMenu();
+        shareUnlocked();
+      });
+      document.addEventListener("click", function (event) {
+        var menu = document.getElementById("viewer-menu");
+        var more = document.getElementById("viewer-more");
+        if (!menu || menu.hidden) return;
+        if (menu.contains(event.target) || (more && more.contains(event.target))) return;
+        closeViewerMenu();
+      });
+      document.addEventListener("keydown", function (event) {
+        if (event.key !== "Escape") return;
+        if (!document.getElementById("viewer-menu").hidden) { closeViewerMenu(); return; }
+        if (viewerOpen) {
+          event.preventDefault();
+          closeViewer();
+        }
+      });
       document.getElementById("back-btn").addEventListener("click", goBack);
       var swipe = null;
       document.addEventListener("touchstart", function (event) {
